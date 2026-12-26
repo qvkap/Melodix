@@ -4,6 +4,10 @@
 
 <h1 align="center">Melodix (v1.2.0)</h1>
 
+> **`rust-rewrite` — experimental native Rust desktop player.** Run `cargo run --locked`
+> with libmpv installed. See [setup and verification](native/README.md). The original Electron
+> and Capacitor app described below remains available for comparison and mobile builds.
+
 <p align="center">
   <strong>English</strong> | <a href="README.ru.md">Русский</a> | <a href="https://qvkap.github.io/Melodix/">Website</a>
 </p>

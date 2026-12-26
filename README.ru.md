@@ -4,6 +4,10 @@
 
 <h1 align="center">Melodix (v1.2.0)</h1>
 
+> **Ветка `rust-rewrite` — экспериментальная десктопная версия на Rust.**
+> Запуск: `cargo run --locked` (нужен `libmpv`). [Установка, возможности и проверка переноса](native/README.md).
+> Ниже описана исходная версия Electron/Capacitor, которая сохранена для сравнения и мобильных сборок.
+
 <p align="center">
   <a href="README.md">English</a> | <strong>Русский</strong> | <a href="https://qvkap.github.io/Melodix/">Сайт</a>
 </p>

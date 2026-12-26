@@ -1,0 +1,25 @@
+{
+  "schema": "rust-anything/app-cases@1",
+  "name": "original",
+  "run": [
+    "node",
+    "--disable-warning=ExperimentalWarning",
+    "verification/original.mjs"
+  ],
+  "normalize": [
+    "key-order"
+  ],
+  "timeout_secs": 30,
+  "float_tolerance": 1e-12,
+  "recorded": [
+    "lrc",
+    "enhanced",
+    "timings",
+    "gaps",
+    "active",
+    "times",
+    "counts",
+    "titles",
+    "tracks"
+  ]
+}

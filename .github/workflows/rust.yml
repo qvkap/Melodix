@@ -1,0 +1,38 @@
+name: Native desktop
+
+on:
+  push:
+    branches: [rust-rewrite]
+  pull_request:
+    paths: ['native/**', 'Cargo.*', 'verification/**', 'rust/app-cases/**', 'src/utils.ts', '.github/workflows/rust.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libmpv-dev libdbus-1-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add clippy rustfmt
+      - run: cargo fmt --all --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --all-targets --locked
+      - run: cargo build --locked --bin melodix --example parity
+      - name: Compare both adapters with the committed recording
+        run: |
+          name=rust-anything-v6.4.0-x86_64-unknown-linux-gnu
+          curl -fsSL "https://github.com/erkamyaman/rust-anything/releases/download/v6.4.0/$name.tar.gz" -o "$RUNNER_TEMP/$name.tar.gz"
+          echo "bbf569b887b68f2d213bddf6865c844d3970a5fe105dd3f52177f82f7c9284ad  $RUNNER_TEMP/$name.tar.gz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/$name.tar.gz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/$name/rust-anything" app replay .
+          "$RUNNER_TEMP/$name/rust-anything" app replay . --build target/debug/examples/parity

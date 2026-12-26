@@ -1,0 +1,44 @@
+{
+  "schema": "rust-anything-cases/1",
+  "original": {
+    "runtime": "node v26.15.1"
+  },
+  "cases": {
+    "active": {
+      "digest": "f573a37b7199f52021416b518e476302f15d558425607bd78c6e08048bce7d8e",
+      "wild": []
+    },
+    "counts": {
+      "digest": "2bffb5b1f6c07d9cebd86cb0ad4ec0c351e91863d57544fa8d0feba8e492ca31",
+      "wild": []
+    },
+    "enhanced": {
+      "digest": "1aeff8ca7178085f38acea0c7b888cff1f449d84145ebb58f694570f6012757f",
+      "wild": []
+    },
+    "gaps": {
+      "digest": "56f4a7557ba8ee5684f0f71cf509dfc53e6f38d2619c3861dfff556e7317fb07",
+      "wild": []
+    },
+    "lrc": {
+      "digest": "b84266d13dcd4ea0405f4f576bc5192f94b29bda359b280af17428a7ad858984",
+      "wild": []
+    },
+    "times": {
+      "digest": "34ab375f0ca0531d1e4577818eb7ccf472c5ab80c947a6ecec1f01521c90b60e",
+      "wild": []
+    },
+    "timings": {
+      "digest": "1d7f7d65fc13339c9a0c9c325435323c6601b6a6dd67232127382c3a8961bf97",
+      "wild": []
+    },
+    "titles": {
+      "digest": "08b54d026988308771c1e0c93049f2fdec89a75685fa2ce16a57a1b744173f78",
+      "wild": []
+    },
+    "tracks": {
+      "digest": "142a4fc685db0be3d3a0321fcfdc6bb79ae5cad3e8a92fe9e11fd2681dcbf063",
+      "wild": []
+    }
+  }
+}

@@ -1,0 +1,41 @@
+[package]
+name = "melodix"
+version = "1.2.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+default-run = "melodix"
+
+[[bin]]
+name = "melodix"
+path = "native/main.rs"
+
+[lib]
+path = "native/lib.rs"
+
+[[example]]
+name = "parity"
+path = "verification/parity.rs"
+
+[dependencies]
+anyhow = "1"
+dirs = "6"
+eframe = { version = "0.33", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+fastrand = "2"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+libmpv2 = { version = "7", default-features = false }
+lofty = "0.22"
+md5 = "0.8"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls", "socks"] }
+rfd = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+souvlaki = "0.9"
+tempfile = "3"
+walkdir = "2"
+
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
+
+[profile.dev]
+debug = 0

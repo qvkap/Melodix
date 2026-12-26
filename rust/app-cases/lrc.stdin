@@ -1,0 +1,1 @@
+[["parseLrc","[ar:A]\n[01:00.23] a test!\r\n[00:01.100] раз, два!\n[00:04.00] ...\n[00:05.01]   "] , ["parseLrc","invalid"], ["parseLrc",""]]
