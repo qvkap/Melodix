@@ -1,0 +1,267 @@
+import { Screen, State, Theme, Action, TrackAction, Song } from "state.slint";
+import { Label, Glyph, Button, Field, Tool, Artwork, Hit } from "controls.slint";
+import { ListView, ScrollView } from "std-widgets.slint";
+
+component Link inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <Screen> target;
+    private property <bool> active: State.page == target;
+    background: active ? Theme.accent.with-alpha(0.14) : hit.has-hover ? Theme.hover : transparent;
+    animate background { duration: 160ms; }
+    height: 44px; border-radius: 12px;
+    HorizontalLayout {
+        padding-left: 14px; padding-right: 8px; spacing: 14px; cross-axis-alignment: center;
+        Glyph { source: root.icon; tint: root.active ? Theme.accent : Theme.muted; }
+        Label { text: root.title; color: root.active ? Theme.accent : hit.has-hover ? Theme.ink : #c9c7d5; font-weight: root.active ? 600 : 400; }
+    }
+    hit := Hit { accessible-label: root.title; clicked => { State.navigate(root.target); } }
+}
+
+component Caption inherits Label {
+    color: Theme.quiet; font-size: 0.74rem; font-weight: 600; letter-spacing: 1.3px; height: 22px;
+}
+
+export component Sidebar inherits Rectangle {
+    min-height: 0px;
+    background: #0e0e16c9;
+    Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
+    VerticalLayout {
+        padding: 16px; padding-top: 18px; spacing: 2px;
+        HorizontalLayout {
+            height: 40px; padding-left: 8px; spacing: 8px; cross-axis-alignment: center;
+            Glyph { source: @image-url("icons/audio-lines.svg"); tint: Theme.accent; size: 32px; }
+            Label { text: "Melodix"; font-size: 1.57rem; font-weight: 700; letter-spacing: -0.8px; }
+        }
+        Rectangle { height: 16px; }
+        Link { title: State.tr("Главная", "Home"); icon: @image-url("icons/house.svg"); }
+        Link { title: State.tr("Поиск", "Search"); target: Screen.search; icon: @image-url("icons/search.svg"); }
+        Rectangle { height: 14px; }
+        HorizontalLayout { padding-left: 14px; Caption { text: State.tr("КОЛЛЕКЦИЯ", "COLLECTION"); } }
+        Link { title: State.tr("Медиатека", "Library"); target: Screen.library; icon: @image-url("icons/library.svg"); }
+        Link { title: State.tr("Избранное", "Favorites"); target: Screen.favorites; icon: @image-url("icons/heart.svg"); }
+        Link { title: State.tr("Очередь", "Queue"); target: Screen.queue; icon: @image-url("icons/list-end.svg"); }
+        Link { title: State.tr("Плейлисты", "Playlists"); target: Screen.playlists; icon: @image-url("icons/list-music.svg"); }
+        ListView {
+            vertical-stretch: 1; min-height: 0px; horizontal-scrollbar-policy: always-off;
+            for list[i] in State.mixes: Rectangle {
+                height: 36px; border-radius: 10px; background: hit.has-hover ? Theme.hover : transparent;
+                HorizontalLayout {
+                    padding-left: 18px; spacing: 12px; cross-axis-alignment: center;
+                    Glyph { source: @image-url("icons/music-2.svg"); tint: Theme.quiet; size: 15px; }
+                    Label { text: list.name; font-size: 0.92rem; color: State.list-index == i ? Theme.accent : Theme.muted; }
+                }
+                hit := Hit { clicked => { State.open-list(i); } }
+            }
+        }
+        Link { title: State.tr("Настройки", "Settings"); target: Screen.settings; icon: @image-url("icons/settings-2.svg"); }
+    }
+}
+
+component FileButtons inherits HorizontalLayout {
+    alignment: start; spacing: 10px;
+    Button { icon: @image-url("icons/folder-plus.svg"); label: State.tr("Добавить папку", "Add folder"); primary: true; clicked => { State.act(Action.folder); } }
+    Button { icon: @image-url("icons/file-plus-2.svg"); label: State.tr("Файлы", "Files"); clicked => { State.act(Action.files); } }
+    if State.has-folders: Tool { hint: State.tr("Обновить", "Rescan"); icon: @image-url("icons/refresh-cw.svg"); clicked => { State.act(Action.rescan); } }
+}
+
+component Welcome inherits Rectangle {
+    height: 194px; border-radius: 22px; clip: true;
+    background: @linear-gradient(115deg, #29203f, #251d42 50%, #1a1b32);
+    Rectangle { x: parent.width * 0.25; background: @radial-gradient(circle 310px, #a35aec52, transparent); }
+    Image { source: @image-url("wave.svg"); width: 72%; height: 100%; x: parent.width - self.width; image-fit: fill; }
+    Rectangle { background: @linear-gradient(90deg, #29203f, #29203fee 28%, transparent 70%); }
+    Rectangle { border-width: 1px; border-color: Theme.line; border-radius: root.border-radius; }
+    VerticalLayout {
+        padding-left: 28px; padding-right: 24px; alignment: center; spacing: 8px;
+        Label { text: State.greeting; font-weight: 700; font-size: root.width > 760px ? 2.2rem : 1.82rem; letter-spacing: -0.9px; height: 44px; }
+        Label { text: State.tr("Что хотите послушать сегодня?", "What would you like to hear today?"); color: #c2b9d8; height: 22px; }
+        Rectangle { height: 6px; }
+        FileButtons { }
+    }
+}
+
+component TrackRow inherits Rectangle {
+    in property <Song> song;
+    in property <int> index;
+    height: 64px; border-radius: 12px;
+    background: song.selected ? Theme.accent.with-alpha(0.1) : hit.has-hover || State.menu == index ? Theme.hover : transparent;
+    animate background { duration: 160ms; }
+    init => { if root.song.cover.width == 0 { State.track(TrackAction.thumbnail, root.index); } }
+    changed song => { if root.song.cover.width == 0 { State.track(TrackAction.thumbnail, root.index); } }
+    hit := Hit { accessible-label: root.song.title; clicked => { State.track(TrackAction.play, root.index); } }
+    HorizontalLayout {
+        padding-left: 10px; padding-right: 6px; spacing: 14px; cross-axis-alignment: center;
+        Rectangle {
+            width: 46px; height: 46px; border-radius: 9px;
+            background: @linear-gradient(135deg, [#624079, #254d6a, #763f57, #395c57, #4b4782][mod(root.index, 5)], #201b34);
+            if root.song.cover.width > 0: Artwork { side: 46px; art: root.song.cover; }
+            if root.song.cover.width == 0: Glyph { source: @image-url("icons/disc-3.svg"); tint: #ffffffad; size: 24px; }
+            if hit.has-hover || root.song.selected: Rectangle {
+                background: #0505127d; border-radius: 9px;
+                Glyph { source: root.song.selected && State.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg"); size: 18px; }
+            }
+        }
+        VerticalLayout {
+            alignment: center; spacing: 3px;
+            Label { text: root.song.title; font-weight: 600; height: 21px; color: root.song.selected ? Theme.accent : Theme.ink; }
+            Label { text: root.song.artist; color: Theme.muted; font-size: 0.9rem; height: 18px; }
+        }
+        if root.width > 740px: Label { width: 22%; text: root.song.album; color: Theme.muted; font-size: 0.9rem; }
+        Tool {
+            icon: root.song.favorite ? @image-url("icons/liked.svg") : @image-url("icons/heart.svg"); glyph-size: 17px;
+            tint: root.song.favorite ? Theme.liked : Theme.quiet; hint: State.tr("В избранное", "Favorite");
+            clicked => { State.track(TrackAction.like, root.index); }
+        }
+        Label { width: 48px; horizontal-alignment: center; text: root.song.length; color: Theme.muted; font-size: 0.9rem; }
+        Tool {
+            icon: @image-url("icons/ellipsis.svg"); hint: State.tr("Ещё", "More");
+            clicked => { State.menu-x = self.absolute-position.x + self.width; State.menu-y = self.absolute-position.y + self.height; State.menu = root.index; }
+        }
+    }
+}
+
+component Empty inherits Rectangle {
+    VerticalLayout {
+        alignment: center; spacing: 10px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 56px; height: 56px; border-radius: 18px; background: Theme.accent.with-alpha(0.09);
+                Glyph { size: 26px; tint: Theme.accent; source: State.page == Screen.favorites ? @image-url("icons/heart.svg") : State.page == Screen.search ? @image-url("icons/headphones.svg") : @image-url("icons/music-2.svg"); }
+            }
+        }
+        Label {
+            height: 26px; horizontal-alignment: center; font-size: 1.16rem; font-weight: 600;
+            text: State.busy ? State.tr("Загрузка…", "Loading…") : State.filter != "" ? State.tr("Ничего не найдено", "No matches")
+                : State.page == Screen.home ? State.tr("Здесь появится история", "Your listening history will appear here")
+                : State.page == Screen.search ? State.tr("Поиск музыки", "Find music")
+                : State.tr("Пока нет треков", "No tracks yet");
+        }
+        Label {
+            height: 22px; color: Theme.muted; horizontal-alignment: center;
+            text: State.busy || State.filter != "" ? "" : State.page == Screen.search ? "YouTube  ·  SoundCloud"
+                : State.page == Screen.favorites ? State.tr("Нажмите на сердце рядом с треком", "Click the heart next to a track")
+                : State.page == Screen.playlist || State.page == Screen.queue ? State.tr("Добавьте треки через меню «…»", "Add tracks from the … menu")
+                : State.tr("Перетащите сюда файлы или папку с музыкой", "Drop audio files or a folder here");
+        }
+    }
+}
+
+export component Collection inherits Rectangle {
+    private property <bool> home: State.page == Screen.home;
+    private property <bool> search: State.page == Screen.search;
+    VerticalLayout {
+        x: 0; width: 100%;
+        spacing: 16px;
+        if root.home || root.search: HorizontalLayout {
+            height: 44px; spacing: 12px;
+            Field { value <=> State.query; hint: State.tr("Трек, исполнитель или альбом", "Track, artist or album"); icon: @image-url("icons/search.svg"); accepted => { State.act(Action.search); } }
+            Button { label: State.tr("Найти", "Search"); clicked => { State.act(Action.search); } }
+        }
+        if root.home: Welcome { }
+        if State.page == Screen.library: FileButtons { }
+        HorizontalLayout {
+            height: 44px; spacing: 12px; cross-axis-alignment: center;
+            if root.home: Glyph { source: @image-url("icons/clock-3.svg"); tint: Theme.accent; }
+            if State.page == Screen.playlist: Tool { icon: @image-url("icons/chevron-left.svg"); hint: State.tr("Назад", "Back"); clicked => { State.navigate(Screen.playlists); } }
+            Label {
+                font-size: root.home ? 1.4rem : 1.85rem; font-weight: 700; letter-spacing: -0.45px;
+                text: root.home ? State.tr("Недавно слушали", "Recently played") : root.search ? State.tr("Результаты", "Results")
+                    : State.page == Screen.library ? State.tr("Медиатека", "Library") : State.page == Screen.queue ? State.tr("Очередь", "Queue")
+                    : State.page == Screen.favorites ? State.tr("Избранное", "Favorites") : State.list-name;
+            }
+            if State.busy: Label { text: State.tr("Загрузка…", "Loading…"); color: Theme.accent; width: 100px; }
+            if State.songs.length > 0 && !State.busy: Label { text: State.count; color: Theme.muted; width: 106px; horizontal-alignment: right; font-size: 0.9rem; }
+            if !root.home && !root.search && State.page != Screen.queue: Field { width: 176px; icon: @image-url("icons/search.svg"); hint: State.tr("Фильтр", "Filter"); value <=> State.filter; edited => { State.filtered(); } }
+            if State.page == Screen.playlist: Tool { icon: @image-url("icons/trash-2.svg"); hint: State.tr("Удалить плейлист", "Delete playlist"); clicked => { State.confirm-delete = true; } }
+        }
+        if State.songs.length == 0: Empty { vertical-stretch: 1; }
+        if State.songs.length > 0: ListView {
+            vertical-stretch: 1; horizontal-scrollbar-policy: always-off;
+            for track[i] in State.songs: TrackRow { song: track; index: i; }
+        }
+    }
+}
+
+export component Playlists inherits VerticalLayout {
+    spacing: 16px;
+    Label { text: State.tr("Плейлисты", "Playlists"); font-weight: 700; font-size: 2rem; height: 48px; }
+    HorizontalLayout {
+        height: 44px; spacing: 12px;
+        Field { value <=> State.new-name; hint: State.tr("Название плейлиста", "Playlist name"); icon: @image-url("icons/list-plus.svg"); accepted => { State.act(Action.create); } }
+        Button { primary: true; label: State.tr("Создать", "Create"); width: 118px; clicked => { State.act(Action.create); } }
+    }
+    HorizontalLayout {
+        height: 44px; spacing: 12px;
+        Field { value <=> State.url; hint: State.tr("Ссылка на плейлист", "Public playlist URL"); icon: @image-url("icons/link-2.svg"); accepted => { State.act(Action.import-list); } }
+        Button { label: State.busy ? "…" : State.tr("Импорт", "Import"); width: 118px; clicked => { State.act(Action.import-list); } }
+    }
+    Label { text: "Spotify   ·   Apple Music   ·   Яндекс Музыка   ·   YouTube Music"; color: Theme.muted; height: 20px; font-size: 0.9rem; }
+    Rectangle { height: 1px; background: Theme.line; }
+    ListView {
+        vertical-stretch: 1; horizontal-scrollbar-policy: always-off;
+        for mix[i] in State.mixes: Rectangle {
+            height: 68px; border-radius: 12px; background: hit.has-hover ? Theme.hover : transparent;
+            HorizontalLayout {
+                padding: 12px; spacing: 16px; cross-axis-alignment: center;
+                Rectangle { width: 44px; border-radius: 12px; background: Theme.accent.with-alpha(0.12); Glyph { source: @image-url("icons/list-music.svg"); tint: Theme.accent; } }
+                Label { text: mix.name; font-weight: 600; }
+                Label { text: mix.count; color: Theme.muted; width: 110px; }
+                Glyph { source: @image-url("icons/chevron-right.svg"); tint: Theme.muted; }
+            }
+            hit := Hit { clicked => { State.open-list(i); } }
+        }
+    }
+}
+
+export component ConfirmDelete inherits Rectangle {
+    background: #060610a8;
+    TouchArea { clicked => { State.confirm-delete = false; } }
+    Rectangle {
+        width: 404px; height: 200px; border-radius: 22px;
+        border-width: 1px; border-color: Theme.line; background: #242232;
+        TouchArea {}
+        VerticalLayout {
+            padding: 26px; spacing: 12px;
+            Label { text: State.tr("Удалить плейлист?", "Delete playlist?"); font-size: 1.46rem; font-weight: 700; }
+            Label { text: State.list-name; color: Theme.muted; }
+            HorizontalLayout {
+                alignment: end; spacing: 12px;
+                Button { label: State.tr("Отмена", "Cancel"); clicked => { State.confirm-delete = false; } }
+                Button { label: State.tr("Удалить", "Delete"); primary: true; clicked => { State.confirm-delete = false; State.act(Action.delete-list); } }
+            }
+        }
+    }
+}
+
+component MenuItem inherits Rectangle {
+    in property <string> title;
+    in property <image> icon;
+    callback clicked;
+    height: 38px; border-radius: 8px; background: hit.has-hover ? Theme.line : transparent;
+    HorizontalLayout { padding: 8px; spacing: 10px; Glyph { source: root.icon; size: 17px; tint: Theme.accent; } Label { text: root.title; } }
+    hit := Hit { clicked => { root.clicked(); State.menu = -1; } }
+}
+
+export component Options inherits Rectangle {
+    TouchArea { clicked => { State.menu = -1; } }
+    Rectangle {
+        width: 238px; height: min(320px, contents.preferred-height + 16px);
+        x: (State.menu-x - self.width).clamp(8px, parent.width - self.width - 8px);
+        y: State.menu-y + self.height < root.height ? State.menu-y : State.menu-y - 38px - self.height;
+        border-radius: 16px; background: #272534; border-width: 1px; border-color: Theme.line;
+        drop-shadow-blur: 32px; drop-shadow-color: #0007;
+        ScrollView {
+            x: 8px; y: 8px; width: parent.width - 16px; height: parent.height - 16px;
+            horizontal-scrollbar-policy: always-off; content-width: self.visible-width; content-height: contents.preferred-height;
+            contents := VerticalLayout {
+                width: parent.visible-width; height: self.preferred-height;
+                MenuItem { title: State.tr("В очередь", "Add to queue"); icon: @image-url("icons/list-end.svg"); clicked => { State.track(TrackAction.enqueue, State.menu); } }
+                MenuItem { title: State.tr("Найти исполнителя", "Search artist"); icon: @image-url("icons/search.svg"); clicked => { State.track(TrackAction.artist, State.menu); } }
+                if State.page == Screen.queue || State.page == Screen.library || State.page == Screen.playlist: MenuItem { title: State.tr("Убрать из списка", "Remove from list"); icon: @image-url("icons/trash-2.svg"); clicked => { State.track(TrackAction.remove, State.menu); } }
+                for list[i] in State.mixes: MenuItem { title: list.name; icon: @image-url("icons/list-plus.svg"); clicked => { State.add-to(State.menu, i); } }
+            }
+        }
+    }
+}

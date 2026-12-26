@@ -1,91 +1,57 @@
 mod ui;
 
-use crate::media::Media;
+use crate::{MainWindow, Screen as Page, Song, media::Media};
 use anyhow::{Context as _, Result};
-use eframe::egui::{self, Color32, Context, TextureHandle};
 use melodix::{
     library::{self, Library, Playlist, Track},
     player::Player,
     services::{self, Lyrics},
 };
+use slint::{Image, SharedPixelBuffer, VecModel};
 use souvlaki::{MediaControlEvent as Command, SeekDirection};
 use std::{
+    collections::{HashMap, HashSet},
     path::PathBuf,
+    rc::Rc,
     sync::mpsc::{self, Receiver, Sender},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-#[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Hash)]
-enum Page {
-    #[default]
-    Home,
-    Local,
-    Favorites,
-    Queue,
-    Playlists,
-    Playlist(usize),
-    Search,
-    Lyrics,
-    Settings,
-}
-
 enum Message {
     Scan(Result<(Vec<PathBuf>, Vec<Track>)>),
-    Results(Result<Vec<Track>>),
+    Results(String, Result<Vec<Track>>),
     Import(Result<(String, Vec<Track>)>),
-    Art(u64, image::RgbaImage),
+    Art(u64, image::RgbaImage, image::RgbaImage),
+    Thumbnail(String, Option<image::RgbaImage>),
+    RequestThumbnail(usize),
+    Drop(PathBuf),
     Lyrics(u64, Result<Lyrics>),
     Control(Command),
     Notice(String),
 }
 
-struct Art {
-    texture: TextureHandle,
-    tint: Color32,
-}
-impl Art {
-    fn new(ctx: &Context, data: image::RgbaImage) -> Self {
-        let tiny = image::imageops::resize(&data, 8, 8, image::imageops::FilterType::Triangle);
-        let mut rgb = [0u32; 3];
-        for pixel in tiny.pixels() {
-            for i in 0..3 {
-                rgb[i] += pixel[i] as u32;
-            }
-        }
-        let [r, g, b] = rgb.map(|v| (v / 64) as u8);
-        let tint = Color32::from_rgb(r, g, b);
-        let image = egui::ColorImage::from_rgba_unmultiplied(
-            [data.width() as usize, data.height() as usize],
-            &data,
-        );
-        Self {
-            texture: ctx.load_texture("cover", image, egui::TextureOptions::LINEAR),
-            tint,
-        }
-    }
+fn image(data: &image::RgbaImage) -> Image {
+    Image::from_rgba8(SharedPixelBuffer::clone_from_slice(
+        data.as_raw(),
+        data.width(),
+        data.height(),
+    ))
 }
 
 struct Background {
     tx: Sender<Message>,
     rx: Receiver<Message>,
-    ctx: Context,
 }
 impl Background {
-    fn new(ctx: &Context) -> Self {
+    fn new() -> Self {
         let (tx, rx) = mpsc::channel();
-        Self {
-            tx,
-            rx,
-            ctx: ctx.clone(),
-        }
+        Self { tx, rx }
     }
     fn run(&self, task: impl FnOnce() -> Option<Message> + Send + 'static) {
         let sender = self.tx.clone();
-        let ctx = self.ctx.clone();
         std::thread::spawn(move || {
             if let Some(msg) = task() {
                 let _ = sender.send(msg);
-                ctx.request_repaint();
             }
         });
     }
@@ -98,9 +64,18 @@ pub struct App {
     media: Option<Media>,
     background: Background,
     page: Page,
+    previous: Page,
+    list_index: usize,
+    rows: Rc<VecModel<Song>>,
+    visible: Vec<String>,
+    refresh: bool,
+    thumbnails: HashMap<String, Image>,
+    requested: HashSet<String>,
+    pending: Vec<String>,
+    workers: usize,
+    dropped: Vec<PathBuf>,
     filter: String,
     query: String,
-    playlist_name: String,
     playlist_url: String,
     results: Vec<String>,
     status: String,
@@ -111,25 +86,34 @@ pub struct App {
     generation: u64,
     lyrics: Lyrics,
     loading_lyrics: bool,
-    active: Option<usize>,
-    art: Option<Art>,
-    logo: Art,
+    art: Image,
+    backdrop: Image,
+    details_changed: bool,
     started: u64,
     scrobbled: bool,
     dirty: Option<Instant>,
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>) -> Result<Self> {
+    pub fn new(window: &MainWindow) -> Result<Self> {
+        use slint::{
+            ComponentHandle,
+            winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent},
+        };
         let dir = dirs::config_dir()
             .context("No user config directory")?
             .join("melodix-rust");
-        let mut app = Self::open(&cc.egui_ctx, dir.join("library.json"))?;
+        let mut app = Self::open(dir.join("library.json"))?;
         let tx = app.background.tx.clone();
-        let ctx = cc.egui_ctx.clone();
-        app.media = Media::new(cc, move |cmd| {
+        app.media = Media::new(window.window(), move |cmd| {
             let _ = tx.send(Message::Control(cmd));
-            ctx.request_repaint();
+        });
+        let tx = app.background.tx.clone();
+        window.window().on_winit_window_event(move |_, event| {
+            if let WindowEvent::DroppedFile(path) = event {
+                let _ = tx.send(Message::Drop(path.clone()));
+            }
+            EventResult::Propagate
         });
         let paths: Vec<_> = std::env::args_os().skip(1).map(PathBuf::from).collect();
         if !paths.is_empty() {
@@ -137,22 +121,27 @@ impl App {
         }
         Ok(app)
     }
-    fn open(ctx: &Context, path: PathBuf) -> Result<Self> {
+    fn open(path: PathBuf) -> Result<Self> {
         let lib = Library::load(&path)?;
-        let logo = Art::new(
-            ctx,
-            image::load_from_memory(include_bytes!("../public/logo.png"))?.to_rgba8(),
-        );
         Ok(Self {
             path,
             lib,
             player: Player::default(),
             media: None,
-            background: Background::new(ctx),
+            background: Background::new(),
             page: Page::Home,
+            previous: Page::Home,
+            list_index: 0,
+            rows: Rc::default(),
+            visible: vec![],
+            refresh: true,
+            thumbnails: HashMap::new(),
+            requested: HashSet::new(),
+            pending: vec![],
+            workers: 0,
+            dropped: vec![],
             filter: String::new(),
             query: String::new(),
-            playlist_name: String::new(),
             playlist_url: String::new(),
             results: Vec::new(),
             status: String::new(),
@@ -163,9 +152,9 @@ impl App {
             generation: 0,
             lyrics: Lyrics::default(),
             loading_lyrics: false,
-            active: None,
-            art: None,
-            logo,
+            art: Image::default(),
+            backdrop: Image::default(),
+            details_changed: true,
             started: 0,
             scrobbled: false,
             dirty: None,
@@ -173,11 +162,8 @@ impl App {
     }
     fn dirty(&mut self) {
         self.dirty = Some(Instant::now());
-        self.background
-            .ctx
-            .request_repaint_after(Duration::from_millis(450));
     }
-    fn flush(&mut self) {
+    pub fn flush(&mut self) {
         if self.dirty.is_some() {
             match self.lib.save(&self.path) {
                 Ok(()) => self.dirty = None,
@@ -189,9 +175,14 @@ impl App {
         }
     }
     fn navigate(&mut self, page: Page) {
+        if page == Page::Lyrics && self.page != Page::Lyrics {
+            self.previous = self.page;
+        }
+        if page != Page::Lyrics && !(self.page == Page::Lyrics && page == self.previous) {
+            self.filter.clear();
+        }
         self.page = page;
-        self.filter.clear();
-        self.active = None;
+        self.refresh = true;
     }
     fn scan(&mut self, paths: Vec<PathBuf>) {
         if paths.is_empty() || self.scanning {
@@ -199,7 +190,7 @@ impl App {
         }
         self.scanning = true;
         self.status.clear();
-        self.navigate(Page::Local);
+        self.navigate(Page::Library);
         self.background.run(move || {
             Some(Message::Scan(
                 library::scan(&paths).map(|tracks| (paths, tracks)),
@@ -207,16 +198,25 @@ impl App {
         });
     }
     fn search(&mut self) {
-        if self.searching || self.query.trim().is_empty() {
+        if self.query.trim().is_empty() {
+            return;
+        }
+        self.navigate(Page::Search);
+        self.results.clear();
+        if self.searching {
             return;
         }
         self.searching = true;
         self.status.clear();
-        self.filter.clear();
+        self.run_search();
+    }
+    fn run_search(&self) {
         let q = self.query.clone();
         let s = self.lib.settings.clone();
-        self.background
-            .run(move || Some(Message::Results(services::search(&q, &s))));
+        self.background.run(move || {
+            let result = services::search(&q, &s);
+            Some(Message::Results(q, result))
+        });
     }
     fn import(&mut self) {
         if self.importing || self.playlist_url.trim().is_empty() {
@@ -232,7 +232,8 @@ impl App {
     fn add_playlist(&mut self, name: String, tracks: Vec<String>) {
         let i = self.lib.playlists.len();
         self.lib.playlists.push(Playlist { name, tracks });
-        self.navigate(Page::Playlist(i));
+        self.list_index = i;
+        self.navigate(Page::Playlist);
         self.dirty();
     }
     fn handle(&mut self, message: Message) -> Result<()> {
@@ -246,11 +247,15 @@ impl App {
                     }
                 }
                 self.lib.add_local(tracks);
+                self.refresh = true;
                 self.dirty();
             }
-            Message::Results(result) => {
+            // Keep at most one yt-dlp process running and skip superseded results.
+            Message::Results(q, _) if q != self.query => self.run_search(),
+            Message::Results(_, result) => {
                 self.searching = false;
                 self.results.clear();
+                self.refresh = true;
                 for t in result? {
                     self.results.push(t.id.clone());
                     self.lib.tracks.insert(t.id.clone(), t);
@@ -272,15 +277,19 @@ impl App {
                     },
                     ids,
                 );
-                self.playlist_url.clear();
             }
-            Message::Art(g, data) if g == self.generation => {
-                self.art = Some(Art::new(&self.background.ctx, data))
+            Message::Drop(path) => self.dropped.push(path),
+            Message::RequestThumbnail(i) => self.request_thumbnail(i),
+            Message::Thumbnail(id, data) => self.thumbnail(id, data),
+            Message::Art(g, data, blur) if g == self.generation => {
+                self.art = image(&data);
+                self.backdrop = image(&blur);
+                self.details_changed = true;
             }
             Message::Lyrics(g, result) if g == self.generation => {
                 self.loading_lyrics = false;
                 self.lyrics = result?;
-                self.active = None;
+                self.details_changed = true;
             }
             Message::Control(cmd) => self.command(cmd)?,
             Message::Notice(text) => self.status = text,
@@ -319,14 +328,9 @@ impl App {
                 self.player.invalidate_next();
                 self.dirty();
             }
-            Command::Quit => self
-                .background
-                .ctx
-                .send_viewport_cmd(egui::ViewportCommand::Close),
-            Command::Raise => self
-                .background
-                .ctx
-                .send_viewport_cmd(egui::ViewportCommand::Focus),
+            Command::Quit => {
+                let _ = slint::quit_event_loop();
+            }
             _ => {}
         }
         Ok(())
@@ -341,6 +345,7 @@ impl App {
         match self.player.play(index, &self.lib) {
             Ok(()) => {
                 self.status.clear();
+                self.refresh = true;
                 self.dirty();
             }
             Err(e) => {
@@ -352,9 +357,10 @@ impl App {
     fn load_details(&mut self) {
         self.generation += 1;
         let g = self.generation;
-        self.art = None;
+        self.art = Image::default();
+        self.backdrop = Image::default();
+        self.details_changed = true;
         self.lyrics = Lyrics::default();
-        self.active = None;
         self.loading_lyrics = false;
         let Some(track) = self
             .player
@@ -368,8 +374,13 @@ impl App {
         let settings = self.lib.settings.clone();
         let t = track.clone();
         let s = settings.clone();
-        self.background
-            .run(move || services::artwork(&t, &s).ok().map(|a| Message::Art(g, a)));
+        self.background.run(move || {
+            services::artwork(&t, &s).ok().map(|a| {
+                let tiny = image::imageops::thumbnail(&a, 52, 52);
+                let blur = image::imageops::blur(&tiny, 5.);
+                Message::Art(g, a, blur)
+            })
+        });
         self.background
             .run(move || Some(Message::Lyrics(g, services::lyrics(&track, &settings))));
     }
@@ -386,6 +397,7 @@ impl App {
             self.status = e.to_string();
         }
         if self.current.as_deref() != self.player.id() {
+            self.refresh = true;
             self.current = self.player.id().map(str::to_owned);
             self.load_details();
             if let Some(id) = &self.current {
@@ -428,35 +440,38 @@ impl App {
     }
 }
 
-impl eframe::App for App {
-    fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+impl App {
+    pub fn tick(&mut self, window: &MainWindow) {
+        use slint::{ComponentHandle, winit_030::WinitWindowAccessor};
         while let Ok(msg) = self.background.rx.try_recv() {
+            if matches!(msg, Message::Import(Ok(_))) {
+                let ui = window.global::<crate::State>();
+                if ui.get_url() == self.playlist_url.as_str() {
+                    ui.set_url(Default::default());
+                }
+            }
+            if matches!(msg, Message::Control(Command::Raise)) {
+                window.window().with_winit_window(|w| {
+                    w.set_minimized(false);
+                    w.focus_window();
+                });
+            }
             if let Err(e) = self.handle(msg) {
                 self.status = e.to_string();
             }
         }
-        let paths = ctx.input(|i| {
-            i.raw
-                .dropped_files
-                .iter()
-                .filter_map(|f| f.path.clone())
-                .collect()
-        });
-        self.scan(paths);
-        self.update_player();
-        self.draw(ctx);
-        if self.player.id().is_some() {
-            ctx.request_repaint_after(Duration::from_millis(33));
+        if !self.scanning && !self.dropped.is_empty() {
+            let paths = std::mem::take(&mut self.dropped);
+            self.scan(paths);
         }
+        self.update_player();
+        self.sync(window);
         if self
             .dirty
             .is_some_and(|t| t.elapsed() > Duration::from_millis(400))
         {
             self.flush();
         }
-    }
-    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-        self.flush();
     }
 }
 
@@ -465,11 +480,133 @@ mod tests {
     use super::*;
 
     #[test]
-    fn render_every_page_and_reopen_library() -> Result<()> {
+    fn slint_navigation_filter_queue_and_lyrics() -> Result<()> {
+        use crate::State;
+        use i_slint_backend_testing::{
+            ElementHandle, TestingBackend, TestingBackendOptions, mock_elapsed_time,
+        };
+        use slint::{
+            ComponentHandle, LogicalSize, Model,
+            platform::{self, PointerEventButton, WindowEvent},
+        };
+        use std::cell::RefCell;
+
+        platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
+            mock_time: true,
+            renderer_name: Some("software".into()),
+            ..Default::default()
+        })))?;
+        let dir = tempfile::tempdir()?;
+        let app = Rc::new(RefCell::new(App::open(dir.path().join("library.json"))?));
+        app.borrow_mut().lib.add_local(vec![Track {
+            id: "example".into(),
+            title: "Тест".into(),
+            ..Default::default()
+        }]);
+        let window = MainWindow::new()?;
+        window.show()?;
+        window.window().set_size(LogicalSize::new(1180., 760.));
+        App::connect(&app, &window);
+        let ui = window.global::<State>();
+        let render = || {
+            app.borrow_mut().tick(&window);
+            mock_elapsed_time(Duration::from_millis(50));
+            window.window().take_snapshot().unwrap();
+        };
+        let element = |label: &str| {
+            ElementHandle::find_by_accessible_label(&window, label)
+                .next()
+                .unwrap_or_else(|| panic!("Missing {label}"))
+        };
+        let click = |label: &str| {
+            element(label).mock_single_click(PointerEventButton::Left);
+            render();
+        };
+        render();
+        click("Медиатека");
+        assert_eq!(ui.get_page(), Page::Library);
+        click("В избранное");
+        assert!(ui.get_songs().row_data(0).unwrap().favorite);
+        click("Ещё");
+        click("В очередь");
+        assert_eq!(app.borrow().lib.queue, ["example"]);
+        click("Фильтр");
+        window
+            .window()
+            .dispatch_event(WindowEvent::KeyPressed { text: "x".into() });
+        render();
+        assert_eq!(ui.get_songs().row_count(), 0);
+        click("Очистить");
+        assert_eq!(ui.get_songs().row_count(), 1);
+        window.window().set_size(LogicalSize::new(840., 580.));
+        render();
+        app.borrow_mut().handle(Message::Lyrics(
+            0,
+            Ok(Lyrics {
+                synced: true,
+                lines: (0..30)
+                    .map(|i| melodix::lyrics::Line {
+                        time: i as f64,
+                        text: format!("Строка {i}"),
+                        ..Default::default()
+                    })
+                    .collect(),
+            }),
+        ))?;
+        click("Текст песни");
+        assert_eq!(ui.get_page(), Page::Lyrics);
+        ui.set_active(22);
+        for _ in 0..4 {
+            mock_elapsed_time(Duration::from_millis(250));
+            window.window().take_snapshot()?;
+        }
+        let y = element("Строка 22").absolute_position().y;
+        assert!((220.0..330.0).contains(&y), "active lyric at {y}");
+        click("Свернуть");
+        assert_eq!(ui.get_page(), Page::Library);
+        click("Поиск");
+        click("Трек, исполнитель или альбом");
+        for ch in "test track".chars() {
+            window.window().dispatch_event(WindowEvent::KeyPressed {
+                text: ch.to_string().into(),
+            });
+        }
+        assert_eq!(ui.get_query(), "test track");
+        // Simulate a search in progress so the test never launches yt-dlp.
+        app.borrow_mut().searching = true;
+        click("Найти");
+        assert_eq!(app.borrow().query, "test track");
+        app.borrow_mut().handle(Message::Results(
+            "test track".into(),
+            Ok(vec![Track {
+                id: "result".into(),
+                title: "Result".into(),
+                ..Default::default()
+            }]),
+        ))?;
+        render();
+        assert_eq!(ui.get_songs().row_data(0).unwrap().title, "Result");
+        click("Плейлисты");
+        ui.set_new_name("Mix".into());
+        click("Создать");
+        click("Удалить плейлист");
+        click("Отмена");
+        assert_eq!(app.borrow().lib.playlists.len(), 1);
+        click("Удалить плейлист");
+        click("Удалить");
+        assert!(app.borrow().lib.playlists.is_empty());
+        click("Настройки");
+        click("English");
+        app.borrow_mut().flush();
+        assert!(Library::load(&app.borrow().path)?.settings.english);
+        Ok(())
+    }
+
+    #[test]
+    fn import_filter_and_reopen_library() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("test.json");
-        let ctx = Context::default();
-        let mut app = App::open(&ctx, path.clone())?;
+        let mut app = App::open(path.clone())?;
         let track = Track {
             id: "example".into(),
             title: "Тест".into(),
@@ -481,28 +618,24 @@ mod tests {
         app.lib.favorites = app.lib.local.clone();
         app.lib.queue = app.lib.local.clone();
         app.lib.recent = app.lib.local.clone();
-        app.lyrics.lines = melodix::lyrics::parse("[00:00.00] Test");
-        app.lyrics.synced = true;
         for page in [
             Page::Home,
-            Page::Local,
+            Page::Library,
             Page::Favorites,
             Page::Queue,
             Page::Playlists,
-            Page::Playlist(0),
+            Page::Playlist,
             Page::Search,
             Page::Lyrics,
             Page::Settings,
         ] {
             app.navigate(page);
-            for size in [[800., 530.], [1160., 740.]] {
-                let input = egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size.into())),
-                    ..Default::default()
-                };
-                let out = ctx.run(input, |ctx| app.draw(ctx));
-                assert!(!out.shapes.is_empty());
-                assert!(!ctx.tessellate(out.shapes, out.pixels_per_point).is_empty());
+            app.rebuild();
+            if page == Page::Playlist {
+                assert_eq!(app.visible, ["example"]);
+                app.filter = "nothing".into();
+                app.rebuild();
+                assert!(app.visible.is_empty());
             }
         }
         app.flush();

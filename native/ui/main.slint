@@ -1,0 +1,72 @@
+import "fonts/Inter-Regular.ttf";
+import "fonts/Inter-SemiBold.ttf";
+import "fonts/Inter-Bold.ttf";
+import { State, Theme, Screen, Action } from "state.slint";
+export { State, Theme, Screen, Song, Mix, Verse, Action, TrackAction } from "state.slint";
+import { Sidebar, Collection, Playlists, Options, ConfirmDelete } from "library.slint";
+import { PlayerBar, FullPlayer } from "player.slint";
+import { Preferences } from "settings.slint";
+import { Label, Tool } from "controls.slint";
+
+export component MainWindow inherits Window {
+    title: "Melodix";
+    icon: @image-url("../../public/logo.png");
+    preferred-width: 1180px;
+    preferred-height: 760px;
+    min-width: 840px;
+    min-height: 580px;
+    default-font-family: "Inter";
+    default-font-size: 15px;
+    background: Theme.base;
+    forward-focus: keys;
+    Rectangle { background: @linear-gradient(160deg, #1c182c, #101019 60%, #0d0e14); }
+    if State.adaptive && State.backdrop.width > 0: Image {
+        width: 100%; height: 100%; source: State.backdrop; image-fit: cover;
+        opacity: State.page == Screen.lyrics ? 1 : 0.23;
+        animate opacity { duration: 450ms; }
+    }
+    keys := FocusScope {
+        x: 0; y: 0;
+        private property <bool> modal: State.confirm-delete || State.menu >= 0;
+        changed modal => { if self.modal { self.focus(); } }
+        key-pressed(ev) => {
+            if self.modal {
+                if ev.text == Key.Escape { State.confirm-delete = false; State.menu = -1; }
+                return accept;
+            }
+            if ev.text == Key.Escape { if State.page == Screen.lyrics { State.act(Action.back); } else { self.focus(); } return accept; }
+            if ev.text == " " { State.act(Action.play); return accept; }
+            if ev.text == Key.LeftArrow { State.jump(-1); return accept; }
+            if ev.text == Key.RightArrow { State.jump(-2); return accept; }
+            return reject;
+        }
+        if State.page != Screen.lyrics: VerticalLayout {
+            HorizontalLayout {
+                height: root.height - 98px;
+                Sidebar { width: root.width < 1000px ? 194px : 224px; }
+                Rectangle {
+                    private property <length> margin: root.width < 1000px ? 24px : 40px;
+                    Rectangle {
+                        width: min(parent.width - 2 * parent.margin, 1100px); y: 28px; height: parent.height - 48px;
+                        if State.page == Screen.settings: Preferences { }
+                        if State.page == Screen.playlists: Playlists { }
+                        if State.page != Screen.settings && State.page != Screen.playlists: Collection { }
+                    }
+                }
+            }
+            PlayerBar { }
+        }
+        if State.page == Screen.lyrics: FullPlayer { }
+    }
+    if State.notice != "": Rectangle {
+        width: min(parent.width - 80px, 620px); height: 54px; y: parent.height - 168px;
+        background: #352b44; border-color: Theme.line; border-width: 1px; border-radius: 16px;
+        HorizontalLayout {
+            padding-left: 18px; padding-right: 10px;
+            Label { text: State.notice; }
+            Tool { hint: State.tr("Закрыть", "Dismiss"); icon: @image-url("icons/x.svg"); clicked => { State.act(Action.dismiss); } }
+        }
+    }
+    if State.menu >= 0: Options { }
+    if State.confirm-delete: ConfirmDelete { }
+}

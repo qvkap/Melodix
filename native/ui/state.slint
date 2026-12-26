@@ -1,0 +1,85 @@
+export enum Screen { home, search, library, favorites, queue, playlists, playlist, settings, lyrics }
+export enum Action {
+    play, previous, next, shuffle, repeat, mute, like, expand, back,
+    files, folder, rescan, search, create, import-list, delete-list,
+    reload-lyrics, dismiss
+}
+export enum TrackAction { play, like, enqueue, artist, remove, thumbnail }
+export struct Song {
+    title: string, artist: string, album: string, length: string,
+    favorite: bool, selected: bool, cover: image,
+}
+export struct Mix { name: string, count: string }
+export struct Verse { text: string, translation: string }
+
+export global Theme {
+    in-out property <color> accent: #d0bcff;
+    out property <color> base: #0d0e14;
+    out property <color> panel: #14151e;
+    out property <color> ink: #f8f7ff;
+    out property <color> muted: #a19fb1;
+    out property <color> quiet: #808092;
+    out property <color> line: #ffffff12;
+    out property <color> hover: #ffffff0d;
+    out property <color> liked: #ff85ab;
+    out property <color> dark: #161023;
+}
+
+export global State {
+    in-out property <Screen> page: Screen.home;
+    in-out property <string> greeting: "Добрый вечер";
+    in-out property <string> query;
+    in-out property <string> filter;
+    in-out property <string> new-name;
+    in-out property <string> url;
+    in-out property <string> list-name;
+    in-out property <string> count;
+    in-out property <string> notice;
+    in-out property <bool> busy;
+    in-out property <[Song]> songs;
+    in-out property <[Mix]> mixes;
+    in-out property <int> list-index: -1;
+    in-out property <bool> confirm-delete;
+    in-out property <int> menu: -1;
+    in-out property <length> menu-x;
+    in-out property <length> menu-y;
+    in-out property <bool> has-folders;
+    in-out property <string> title;
+    in-out property <string> artist;
+    in-out property <image> cover;
+    in-out property <image> backdrop;
+    in-out property <bool> playing;
+    in-out property <bool> liked;
+    in-out property <bool> shuffle;
+    in-out property <int> repeat-mode;
+    in-out property <bool> muted;
+    in-out property <float> volume: 0.8;
+    in-out property <float> progress;
+    in-out property <string> elapsed: "0:00";
+    in-out property <string> duration: "0:00";
+    in-out property <[Verse]> lines;
+    in-out property <int> active: -1;
+    in-out property <string> sung;
+    in-out property <bool> synced;
+    in-out property <bool> loading-lyrics;
+    in-out property <bool> english;
+    in-out property <bool> adaptive: true;
+    in-out property <bool> word-sync: true;
+    in-out property <bool> online;
+    in-out property <bool> translate;
+    in-out property <bool> scrobble;
+    in-out property <float> fade: 5;
+    in-out property <float> offset;
+    in-out property <string> proxy;
+    public pure function tr(ru: string, en: string) -> string { return self.english ? en : ru; }
+    callback navigate(Screen);
+    callback act(Action);
+    callback track(TrackAction, int);
+    callback open-list(int);
+    callback add-to(int, int);
+    callback seek(float);
+    callback jump(int);
+    callback set-volume(float);
+    callback filtered();
+    callback settings-changed();
+}

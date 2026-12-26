@@ -11,13 +11,15 @@ pub struct Media {
 
 impl Media {
     pub fn new(
-        _cc: &eframe::CreationContext<'_>,
+        _window: &slint::Window,
         send: impl Fn(MediaControlEvent) + Send + 'static,
     ) -> Option<Self> {
         #[cfg(target_os = "windows")]
         let hwnd = {
             use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-            let RawWindowHandle::Win32(handle) = _cc.window_handle().ok()?.as_raw() else {
+            let RawWindowHandle::Win32(handle) =
+                _window.window_handle().window_handle().ok()?.as_raw()
+            else {
                 return None;
             };
             Some(handle.hwnd.get() as _)

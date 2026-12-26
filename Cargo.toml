@@ -19,7 +19,8 @@ path = "verification/parity.rs"
 [dependencies]
 anyhow = "1"
 dirs = "6"
-eframe = { version = "0.33", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+slint = { version = "=1.19.1", default-features = false, features = ["std", "unstable-winit-030", "renderer-femtovg", "renderer-software", "raw-window-handle-06", "compat-1-2"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 fastrand = "2"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 libmpv2 = { version = "7", default-features = false }
@@ -33,6 +34,12 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 souvlaki = "0.9"
 tempfile = "3"
 walkdir = "2"
+
+[build-dependencies]
+slint-build = "=1.19.1"
+
+[dev-dependencies]
+i-slint-backend-testing = { version = "=1.19.1", features = ["renderer-software"] }
 
 [target.'cfg(windows)'.dependencies]
 raw-window-handle = "0.6"

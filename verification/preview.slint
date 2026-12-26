@@ -1,0 +1,37 @@
+import { MainWindow, State, Screen } from "../native/ui/main.slint";
+
+// Synthetic metadata for visual checks; the player never loads these rows.
+component Fixture inherits MainWindow {
+    init => {
+        State.greeting = "Добрый вечер, Саша";
+        State.has-folders = true;
+        State.artist = "Studio North";
+        State.title = "Волны";
+        State.duration = "3:42";
+        State.elapsed = "1:29";
+        State.progress = 0.4;
+        State.playing = true;
+        State.liked = true;
+        State.count = "4 трека";
+        State.mixes = [{ name: "Ночное радио", count: "2 трека" }, { name: "Длинное название плейлиста — проверка", count: "1 трек" }];
+        State.songs = [
+            { title: "Волны", artist: "Studio North", album: "Берег", length: "3:42", favorite: true, selected: true },
+            { title: "Пример очень длинного названия трека в медиатеке на русском языке", artist: "Артист", length: "4:08" },
+            { title: "First Light", artist: "Studio North", length: "2:54" },
+            { title: "Midnight", artist: "Anna", length: "3:17" },
+        ];
+        State.lines = [
+            { text: "Первая строка" }, { text: "Здесь появится перевод", translation: "Translation preview" },
+            { text: "Подсветка слов в активной строке" }, { text: "Следующая строка текста" },
+            { text: "Проверка переноса длинной строки на небольшом экране" },
+        ];
+        State.synced = true;
+        State.active = 2;
+        State.sung = "Подсветка слов";
+    }
+}
+export component HomePreview inherits Fixture { }
+export component LibraryPreview inherits Fixture { init => { State.page = Screen.library; } }
+export component LyricsPreview inherits Fixture { init => { State.page = Screen.lyrics; } }
+export component SettingsPreview inherits Fixture { init => { State.page = Screen.settings; } }
+export component PlaylistsPreview inherits Fixture { init => { State.page = Screen.playlists; } }
