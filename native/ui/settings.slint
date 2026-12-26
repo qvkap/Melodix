@@ -1,69 +1,172 @@
 import { State, Theme } from "state.slint";
-import { Label, Hit, Glyph, Rail, Field, Button } from "controls.slint";
+import { Label, Hit, Glyph, Rail, Field } from "controls.slint";
 import { ScrollView } from "std-widgets.slint";
 
-component Section inherits Label {
-    color: Theme.accent; font-weight: 600; height: 32px;
+component Panel inherits Rectangle {
+    in property <string> title;
+    in property <image> icon;
+    background: #ffffff0a; border-radius: 42px;
+    height: content.preferred-height;
+    content := VerticalLayout {
+        padding: 24px; spacing: 16px;
+        HorizontalLayout {
+            height: 28px; spacing: 10px; cross-axis-alignment: center;
+            Glyph { source: root.icon; tint: Theme.accent; }
+            Label { text: root.title; font-weight: 700; font-size: 16px; }
+        }
+        @children
+    }
 }
 
 component Switch inherits Rectangle {
     in property <string> title;
     in-out property <bool> checked;
-    height: 42px;
+    height: 36px;
     HorizontalLayout {
-        Label { text: root.title; }
+        Label { text: root.title; font-size: 14px; font-weight: 600; }
         Rectangle {
-            width: 40px; height: 24px; border-radius: 12px; cross-axis-self-alignment: center;
-            background: root.checked ? Theme.accent : hit.has-hover ? #ffffff40 : #ffffff24;
-            animate background { duration: 180ms; }
+            width: 48px; height: 28px; border-radius: 14px; cross-axis-self-alignment: center;
+            background: root.checked ? Theme.accent : #ffffff1a;
+            border-width: root.checked ? 0px : 1.5px; border-color: #938f99;
+            animate background { duration: 200ms; }
             Rectangle {
-                width: 18px; height: 18px; border-radius: 9px; background: root.checked ? Theme.dark : Theme.ink;
-                x: root.checked ? 19px : 3px; animate x { duration: 150ms; easing: ease-out; }
+                width: root.checked ? 22px : 16px; height: self.width; border-radius: 12px;
+                background: root.checked ? Theme.dark : #938f99;
+                x: root.checked ? 23px : 6px; animate x, width { duration: 200ms; easing: ease-out; }
             }
         }
     }
-    hit := Hit { accessible-label: root.title; clicked => { root.checked = !root.checked; State.settings-changed(); } }
+    Hit { accessible-label: root.title; clicked => { root.checked = !root.checked; State.settings-changed(); } }
+}
+
+component Material inherits Rectangle {
+    horizontal-stretch: 1; min-width: 0px; preferred-width: 0px;
+    in property <int> index;
+    in property <string> title;
+    in property <string> description;
+    private property <bool> selected: State.material == index;
+    background: selected ? #d0bcff29 : hit.has-hover ? #ffffff14 : #ffffff0a;
+    border-radius: 36px; border-width: 1px; border-color: selected ? Theme.accent : transparent;
+    HorizontalLayout {
+        padding: 15px; spacing: 10px;
+        VerticalLayout {
+            spacing: 4px; alignment: center;
+            Text { text: root.title; font-weight: root.selected ? 700 : 600; color: root.selected ? Theme.light : white; font-size: 14px; wrap: word-wrap; }
+            Text { text: root.description; font-size: 12px; color: #ffffff8c; wrap: word-wrap; }
+        }
+        if root.selected: Glyph { source: @image-url("material/CheckCircle.svg"); size: 26px; cross-axis-self-alignment: center; tint: Theme.accent; }
+    }
+    hit := Hit { accessible-label: root.title; clicked => { State.material = root.index; State.adaptive = root.index != 6; State.settings-changed(); } }
+}
+
+component Language inherits Rectangle {
+    in property <bool> english;
+    callback chosen;
+    height: 40px; border-radius: 12px; background: hit.has-hover ? Theme.line : transparent;
+    Label { x: 14px; text: root.english ? "English" : "Русский (Russian)"; }
+    hit := Hit { accessible-label: root.english ? "English" : "Русский"; clicked => { State.english = root.english; State.settings-changed(); root.chosen(); } }
 }
 
 export component Preferences inherits ScrollView {
-    horizontal-scrollbar-policy: always-off;
+    private property <bool> language-open;
+    horizontal-scrollbar-policy: always-off; vertical-scrollbar-policy: always-off;
     content-width: self.visible-width; content-height: body.preferred-height;
     body := VerticalLayout {
-        width: min(root.visible-width - 20px, 780px); height: self.preferred-height; spacing: 6px;
-        Label { text: State.tr("Настройки", "Settings"); font-size: 2rem; height: 48px; font-weight: 700; }
-        HorizontalLayout {
-            height: 52px; spacing: 8px;
-            Label { text: State.tr("Язык", "Language"); }
-            Button { width: 112px; label: "Русский"; primary: !State.english; clicked => { State.english = false; State.settings-changed(); } }
-            Button { width: 112px; label: "English"; primary: State.english; clicked => { State.english = true; State.settings-changed(); } }
+        width: min(root.visible-width, 780px); x: (root.visible-width - self.width) / 2;
+        height: self.preferred-height; spacing: 20px; padding: 32px; padding-bottom: 100px;
+        VerticalLayout {
+            height: 64px; spacing: 4px; alignment: start;
+            Label { text: State.tr("Настройки", "Settings"); font-size: 24px; height: 32px; font-weight: 800; letter-spacing: -0.48px; }
+            Label { text: State.tr("Персонализация внешнего вида, звука и подключенных сервисов", "Customize appearance, sound and connected services"); height: 20px; color: #fff9; font-size: 14px; }
         }
-        HorizontalLayout {
-            height: 46px; spacing: 10px;
-            Label { text: State.tr("Акцентный цвет", "Accent color"); }
-            for shade in [#d0bcff, #98bfff, #77e5ce, #f5ca8d, #ff99b6, #efefff]: Rectangle {
-                width: 26px; height: 26px; border-radius: 13px; background: shade; cross-axis-self-alignment: center;
-                if Theme.accent == shade: Glyph { source: @image-url("icons/check.svg"); tint: Theme.dark; size: 16px; }
-                Hit { clicked => { Theme.accent = shade; State.settings-changed(); } }
+        Panel {
+            title: State.tr("Язык интерфейса", "Interface language"); icon: @image-url("material/Language.svg");
+            Rectangle {
+                height: 39px; width: 280px; border-radius: 20px; background: #ffffff0f;
+                Label { x: 14px; text: State.english ? "English" : "Русский (Russian)"; }
+                Glyph { x: 250px; source: @image-url("material/ExpandMore.svg"); }
+                Hit { accessible-label: State.tr("Выбрать язык", "Select language"); clicked => { root.language-open = !root.language-open; } }
+            }
+            if root.language-open: Rectangle {
+                width: 280px; height: 96px; background: #232531; border-radius: 18px;
+                VerticalLayout {
+                    padding: 8px;
+                    Language { chosen => { root.language-open = false; } }
+                    Language { english: true; chosen => { root.language-open = false; } }
+                }
             }
         }
-        Switch { title: State.tr("Фон в цвет обложки", "Use artwork colors"); checked <=> State.adaptive; }
-        HorizontalLayout {
-            height: 42px; spacing: 12px; cross-axis-alignment: center;
-            Label { text: State.tr("Кроссфейд", "Crossfade"); }
-            Rail { width: 180px; value: State.fade / 12; moved(v) => { State.fade = round(v * 24) / 2; State.settings-changed(); } }
-            Label { text: "\{State.fade} s"; width: 52px; horizontal-alignment: right; }
+        Panel {
+            title: State.tr("Внешний вид", "Appearance"); icon: @image-url("material/BlurOn.svg");
+            Label { text: State.tr("Материал размытия фона", "Background material"); font-size: 14px; height: 18px; font-weight: 600; }
+            VerticalLayout {
+                spacing: 10px;
+                HorizontalLayout {
+                    height: 116px; spacing: 10px;
+                    Material { title: State.tr("Apple Music (Живой градиент)", "Apple Music (Fluid GPU)"); description: State.tr("Живые переливающиеся цвета обложки, плавно перемещающиеся по всему экрану как в Apple Music", "Moving gradients based on the cover colors"); }
+                    Material { index: 1; title: State.tr("Глубокий рассеянный (Ambient Glow)", "Ambient Glow"); description: State.tr("Рассеянное свечение с мягким виньетированием", "Diffuse light with a soft vignette"); }
+                }
+                HorizontalLayout {
+                    height: 76px; spacing: 10px;
+                    Material { index: 2; title: State.tr("Насыщенное стекло (Vibrant Glass)", "Vibrant Glass"); description: State.tr("Яркие контрастные цвета обложки", "High contrast cover colors"); }
+                    Material { index: 3; title: State.tr("Акрил (Мягкое стекло)", "Acrylic"); description: State.tr("Матовое стекло с приглушенным тоном", "Muted frosted glass"); }
+                }
+                HorizontalLayout {
+                    height: 96px; spacing: 10px;
+                    Material { index: 4; title: State.tr("Мягкое неоновое свечение", "Neon Glow"); description: State.tr("Мягкий радиальный свет по центру", "Soft radial light in the center"); }
+                    Material { index: 5; title: "Liquid Glass (Experimental)"; description: State.tr("Полупрозрачный слой с бликами", "Translucent layer with soft highlights"); }
+                }
+                HorizontalLayout {
+                    height: 76px; spacing: 10px;
+                    Material { index: 6; title: State.tr("Без размытия (Тёмный стиль)", "No blur"); description: State.tr("Чистый глубокий темный фон", "Dark background"); }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+            if State.adaptive: HorizontalLayout {
+                height: 32px; spacing: 12px; cross-axis-alignment: center;
+                Label { text: State.tr("Сила размытия", "Blur amount"); }
+                Rail { width: 240px; value: (State.blur - 20) / 130; moved(v) => { State.blur = round(20 + 130 * v); State.settings-changed(); } }
+                Label { width: 52px; text: "\{State.blur} px"; }
+            }
         }
-        Rectangle { height: 1px; background: Theme.line; }
-        Section { text: State.tr("Текст песни", "Lyrics"); }
-        Switch { title: State.tr("Подсветка слов", "Highlight words"); checked <=> State.word-sync; }
-        Switch { title: State.tr("Искать текст в LRCLIB", "Look up lyrics on LRCLIB"); checked <=> State.online; }
-        Switch { title: State.tr("Отправлять текст в Google для перевода на русский", "Send lyrics to Google for English translation"); checked <=> State.translate; }
-        Rectangle { height: 1px; background: Theme.line; }
-        Section { text: State.tr("Сервисы", "Services"); }
-        Switch { title: State.tr("Скробблинг Last.fm", "Last.fm scrobbling"); checked <=> State.scrobble; }
-        if State.scrobble: Label { color: Theme.muted; text: "LASTFM_API_KEY  ·  LASTFM_SECRET  ·  LASTFM_SESSION_KEY"; }
-        Label { text: State.tr("Прокси для поиска и запросов (без пароля)", "Proxy for search and requests (without credentials)"); height: 32px; }
-        Field { value <=> State.proxy; hint: "http://localhost:8080  /  socks5://localhost:1080"; edited => { State.settings-changed(); } }
-        Rectangle { height: 24px; }
+        Panel {
+            title: State.tr("Акцентный цвет", "Accent color"); icon: @image-url("material/Palette.svg");
+            HorizontalLayout {
+                height: 44px; spacing: 12px; alignment: start;
+                for shade in [#d0bcff,#69f0ae,#64b5f6,#ffd54f,#ff8a80,#e040fb,#80cbc4,#ffab40,#f48fb1,#b388ff]: Rectangle {
+                    width: 40px; height: 40px; border-radius: 20px; background: shade;
+                    if Theme.accent == shade: Glyph { source: @image-url("material/Check.svg"); tint: Theme.dark; }
+                    Hit { clicked => { Theme.accent = shade; State.settings-changed(); } }
+                }
+            }
+        }
+        Panel {
+            title: State.tr("Воспроизведение", "Playback"); icon: @image-url("material/GraphicEq.svg");
+            HorizontalLayout {
+                height: 32px; spacing: 12px; cross-axis-alignment: center;
+                Label { text: State.tr("Кроссфейд", "Crossfade"); }
+                Rail { width: 240px; value: State.fade / 12; moved(v) => { State.fade = round(v * 24) / 2; State.settings-changed(); } }
+                Label { text: "\{State.fade} s"; width: 60px; }
+            }
+        }
+        Panel {
+            title: State.tr("Текст песни", "Lyrics"); icon: @image-url("material/Tune.svg");
+            Switch { title: State.tr("Подсветка слов", "Highlight words"); checked <=> State.word-sync; }
+            Switch { title: State.tr("Искать текст в LRCLIB", "Look up lyrics on LRCLIB"); checked <=> State.online; }
+            Switch { title: State.tr("Отправлять текст в Google для перевода на русский", "Send lyrics to Google for English translation"); checked <=> State.translate; }
+            HorizontalLayout {
+                height: 32px; spacing: 12px; cross-axis-alignment: center;
+                Label { text: State.tr("Сдвиг текста", "Lyrics offset"); }
+                Rail { width: 240px; value: (State.offset + 5) / 10; moved(v) => { State.offset = round(v * 200) / 20 - 5; State.settings-changed(); } }
+                Label { width: 64px; text: "\{State.offset.to-fixed(2)} s"; }
+            }
+        }
+        Panel {
+            title: State.tr("Сервисы", "Services"); icon: @image-url("material/CloudQueue.svg");
+            Switch { title: State.tr("Скробблинг Last.fm", "Last.fm scrobbling"); checked <=> State.scrobble; }
+            if State.scrobble: Label { color: Theme.muted; text: "LASTFM_API_KEY  ·  LASTFM_SECRET  ·  LASTFM_SESSION_KEY"; }
+            Label { text: State.tr("Прокси для поиска и запросов (без пароля)", "Proxy for search and requests (without credentials)"); height: 28px; }
+            Field { value <=> State.proxy; hint: "http://localhost:8080  /  socks5://localhost:1080"; edited => { State.settings-changed(); } }
+        }
     }
 }

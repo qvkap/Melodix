@@ -66,6 +66,8 @@ pub struct App {
     page: Page,
     previous: Page,
     list_index: usize,
+    group: i32,
+    import_favorites: bool,
     rows: Rc<VecModel<Song>>,
     visible: Vec<String>,
     refresh: bool,
@@ -88,6 +90,7 @@ pub struct App {
     loading_lyrics: bool,
     art: Image,
     backdrop: Image,
+    palette: Option<image::RgbaImage>,
     details_changed: bool,
     started: u64,
     scrobbled: bool,
@@ -103,7 +106,15 @@ impl App {
         let dir = dirs::config_dir()
             .context("No user config directory")?
             .join("melodix-rust");
-        let mut app = Self::open(dir.join("library.json"))?;
+        let path = dir.join("library.json");
+        let mut app = Self::open(path.clone())?;
+        if !path.exists() {
+            app.lib.playlists.push(Playlist {
+                name: "Любимые треки".into(),
+                tracks: vec![],
+            });
+            app.dirty();
+        }
         let tx = app.background.tx.clone();
         app.media = Media::new(window.window(), move |cmd| {
             let _ = tx.send(Message::Control(cmd));
@@ -132,6 +143,8 @@ impl App {
             page: Page::Home,
             previous: Page::Home,
             list_index: 0,
+            group: 0,
+            import_favorites: false,
             rows: Rc::default(),
             visible: vec![],
             refresh: true,
@@ -154,6 +167,7 @@ impl App {
             loading_lyrics: false,
             art: Image::default(),
             backdrop: Image::default(),
+            palette: None,
             details_changed: true,
             started: 0,
             scrobbled: false,
@@ -175,6 +189,12 @@ impl App {
         }
     }
     fn navigate(&mut self, page: Page) {
+        let page = if page == Page::Playlists && !self.lib.playlists.is_empty() {
+            self.list_index = self.list_index.min(self.lib.playlists.len() - 1);
+            Page::Playlist
+        } else {
+            page
+        };
         if page == Page::Lyrics && self.page != Page::Lyrics {
             self.previous = self.page;
         }
@@ -269,6 +289,16 @@ impl App {
                     ids.push(t.id.clone());
                     self.lib.tracks.insert(t.id.clone(), t);
                 }
+                if self.import_favorites {
+                    for id in ids.into_iter().rev() {
+                        if !self.lib.favorites.contains(&id) {
+                            self.lib.favorites.insert(0, id);
+                        }
+                    }
+                    self.navigate(Page::Favorites);
+                    self.dirty();
+                    return Ok(());
+                }
                 self.add_playlist(
                     if name.is_empty() {
                         "Playlist".into()
@@ -281,9 +311,10 @@ impl App {
             Message::Drop(path) => self.dropped.push(path),
             Message::RequestThumbnail(i) => self.request_thumbnail(i),
             Message::Thumbnail(id, data) => self.thumbnail(id, data),
-            Message::Art(g, data, blur) if g == self.generation => {
+            Message::Art(g, data, tiny) if g == self.generation => {
                 self.art = image(&data);
-                self.backdrop = image(&blur);
+                self.palette = Some(tiny);
+                self.update_backdrop();
                 self.details_changed = true;
             }
             Message::Lyrics(g, result) if g == self.generation => {
@@ -354,11 +385,18 @@ impl App {
             }
         }
     }
+    fn update_backdrop(&mut self) {
+        if let Some(palette) = &self.palette {
+            let sigma = (self.lib.settings.blur / 15.).clamp(1., 10.);
+            self.backdrop = image(&image::imageops::blur(palette, sigma));
+        }
+    }
     fn load_details(&mut self) {
         self.generation += 1;
         let g = self.generation;
         self.art = Image::default();
         self.backdrop = Image::default();
+        self.palette = None;
         self.details_changed = true;
         self.lyrics = Lyrics::default();
         self.loading_lyrics = false;
@@ -377,8 +415,7 @@ impl App {
         self.background.run(move || {
             services::artwork(&t, &s).ok().map(|a| {
                 let tiny = image::imageops::thumbnail(&a, 52, 52);
-                let blur = image::imageops::blur(&tiny, 5.);
-                Message::Art(g, a, blur)
+                Message::Art(g, a, tiny)
             })
         });
         self.background
@@ -523,7 +560,7 @@ mod tests {
             render();
         };
         render();
-        click("Медиатека");
+        click("Мои файлы");
         assert_eq!(ui.get_page(), Page::Library);
         click("В избранное");
         assert!(ui.get_songs().row_data(0).unwrap().favorite);
@@ -538,7 +575,7 @@ mod tests {
         assert_eq!(ui.get_songs().row_count(), 0);
         click("Очистить");
         assert_eq!(ui.get_songs().row_count(), 1);
-        window.window().set_size(LogicalSize::new(840., 580.));
+        window.window().set_size(LogicalSize::new(960., 640.));
         render();
         app.borrow_mut().handle(Message::Lyrics(
             0,
@@ -565,7 +602,7 @@ mod tests {
         click("Свернуть");
         assert_eq!(ui.get_page(), Page::Library);
         click("Поиск");
-        click("Трек, исполнитель или альбом");
+        click("Поиск песен, артистов, альбомов...");
         for ch in "test track".chars() {
             window.window().dispatch_event(WindowEvent::KeyPressed {
                 text: ch.to_string().into(),
@@ -587,6 +624,7 @@ mod tests {
         render();
         assert_eq!(ui.get_songs().row_data(0).unwrap().title, "Result");
         click("Плейлисты");
+        click("Создать плейлист");
         ui.set_new_name("Mix".into());
         click("Создать");
         click("Удалить плейлист");
@@ -596,6 +634,7 @@ mod tests {
         click("Удалить");
         assert!(app.borrow().lib.playlists.is_empty());
         click("Настройки");
+        click("Выбрать язык");
         click("English");
         app.borrow_mut().flush();
         assert!(Library::load(&app.borrow().path)?.settings.english);

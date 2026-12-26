@@ -26,15 +26,18 @@ export component Tool inherits Rectangle {
     cross-axis-self-alignment: center;
     in property <image> icon;
     in property <string> hint;
-    in property <length> size: 36px;
-    in property <length> glyph-size: 19px;
+    in property <length> size: 30px;
+    in property <length> glyph-size: 20px;
+    in property <length> radius: 10px;
+    in property <color> hover: #ffffff17;
+    out property <bool> hovered: touch.has-hover;
     in property <bool> active;
     in property <color> tint: active ? Theme.accent : touch.has-hover ? Theme.ink : Theme.muted;
     in property <color> surface: transparent;
     callback clicked;
     width: size; height: size;
-    border-radius: size / 2;
-    background: touch.pressed ? Theme.line : touch.has-hover ? Theme.hover : surface;
+    border-radius: radius;
+    background: touch.pressed ? Theme.line : touch.has-hover ? hover : surface;
     animate background { duration: 150ms; }
     Glyph { source: root.icon; size: root.glyph-size; tint: root.tint; }
     touch := Hit { accessible-label: root.hint; clicked => { root.clicked(); } }
@@ -45,18 +48,19 @@ export component Button inherits Rectangle {
     in property <string> label;
     in property <image> icon;
     in property <bool> primary;
+    in property <color> foreground: primary ? Theme.dark : Theme.ink;
     callback clicked;
     height: 40px; horizontal-stretch: 0;
-    border-radius: 12px;
+    border-radius: 24px;
     background: primary ? (touch.has-hover ? Theme.accent.brighter(0.12) : Theme.accent)
         : touch.has-hover ? #ffffff20 : #ffffff0e;
-    border-color: primary ? transparent : Theme.line; border-width: 1px;
+    border-color: primary ? transparent : #ffffff38; border-width: 1px;
     opacity: touch.pressed ? 0.8 : 1;
     animate background, opacity { duration: 150ms; }
     HorizontalLayout {
         padding-left: 16px; padding-right: 16px; spacing: 8px; cross-axis-alignment: center;
-        if root.icon.width > 0: Glyph { source: root.icon; tint: root.primary ? Theme.dark : Theme.ink; size: 17px; }
-        Text { text: root.label; color: root.primary ? Theme.dark : Theme.ink; font-size: 0.94rem; font-weight: 600; vertical-alignment: center; horizontal-alignment: center; }
+        if root.icon.width > 0: Glyph { source: root.icon; tint: root.foreground; }
+        Text { text: root.label; color: root.foreground; font-size: 14px; font-weight: 600; vertical-alignment: center; horizontal-alignment: center; }
     }
     touch := Hit { accessible-label: root.label; clicked => { root.clicked(); } }
 }
@@ -67,16 +71,16 @@ export component Field inherits Rectangle {
     in property <image> icon;
     callback accepted;
     callback edited;
-    height: 44px;
-    border-radius: 14px;
-    background: input.has-focus ? #ffffff0f : #ffffff09;
-    border-width: 1px;
-    border-color: input.has-focus ? Theme.accent.with-alpha(0.65) : Theme.line;
+    height: 38px;
+    border-radius: 22px;
+    background: #ffffff0d;
+    border-width: input.has-focus ? 2px : 1px;
+    border-color: input.has-focus ? Theme.accent : #ffffff14;
     animate border-color { duration: 160ms; }
     forward-focus: input;
     HorizontalLayout {
-        padding-left: 16px; padding-right: 8px; spacing: 12px;
-        if root.icon.width > 0: Glyph { source: root.icon; size: 18px; tint: input.has-focus ? Theme.accent : Theme.muted; cross-axis-self-alignment: center; }
+        padding-left: 14px; padding-right: 8px; spacing: 8px;
+        if root.icon.width > 0: Glyph { source: root.icon; tint: Theme.quiet; cross-axis-self-alignment: center; }
         Rectangle {
             horizontal-stretch: 1; clip: true;
             if input.text == "": Label { width: 100%; text: root.hint; color: Theme.quiet; }
@@ -89,23 +93,25 @@ export component Field inherits Rectangle {
                 edited => { root.edited(); }
             }
         }
-        if root.value != "": Tool { size: 28px; glyph-size: 15px; hint: State.tr("Очистить", "Clear"); icon: @image-url("icons/x.svg"); clicked => { root.value = ""; root.edited(); } }
+        if root.value != "": Tool { size: 28px; hint: State.tr("Очистить", "Clear"); icon: @image-url("material/Clear.svg"); clicked => { root.value = ""; root.edited(); } }
     }
 }
 
 export component Rail inherits Rectangle {
     in property <float> value;
     in property <color> fill: Theme.accent;
+    in property <bool> thumb: true;
+    in property <color> track: #ffffff16;
     callback moved(float);
     height: 24px; min-width: 40px;
     private property <float> progress: touch.pressed ? (touch.mouse-x / max(1px, self.width)).clamp(0, 1) : value.clamp(0, 1);
     Rectangle {
-        height: touch.has-hover ? 6px : 4px; border-radius: 3px; background: #ffffff25;
+        height: touch.has-hover ? 6px : root.thumb ? 5px : 4px; border-radius: 3px; background: root.track;
         animate height { duration: 140ms; }
         Rectangle { x: 0; width: parent.width * root.progress; background: root.fill; border-radius: 3px; }
         Rectangle {
-            width: 12px; height: 12px; border-radius: 6px; background: Theme.ink;
-            x: parent.width * root.progress - 6px; opacity: touch.has-hover || touch.pressed ? 1 : 0;
+            width: 12px; height: 12px; border-radius: 6px; background: root.fill;
+            x: parent.width * root.progress - 6px; opacity: root.thumb || touch.has-hover || touch.pressed ? 1 : 0;
             animate opacity { duration: 120ms; }
         }
     }
@@ -119,8 +125,7 @@ export component Rail inherits Rectangle {
 export component Artwork inherits Rectangle {
     in property <image> art;
     in property <length> side: 44px;
-    width: side; height: side; border-radius: max(8px, side * 0.06); clip: true;
+    width: side; height: side; border-radius: side > 100px ? 22px : side / 2; clip: true;
     background: @linear-gradient(135deg, #433258, #232439);
     Image { width: 100%; height: 100%; source: root.art.width > 0 ? root.art : @image-url("../../public/logo.png"); image-fit: cover; }
-    Rectangle { border-radius: root.border-radius; border-width: 1px; border-color: Theme.line; }
 }

@@ -4,6 +4,10 @@ import { MainWindow, State, Screen } from "../native/ui/main.slint";
 component Fixture inherits MainWindow {
     init => {
         State.greeting = "Добрый вечер, Саша";
+        State.period = 2;
+        State.recent-count = 3;
+        State.favorite-count = 1;
+        State.cover = @image-url("../public/icon.png");
         State.has-folders = true;
         State.artist = "Studio North";
         State.title = "Волны";
@@ -34,4 +38,14 @@ export component HomePreview inherits Fixture { }
 export component LibraryPreview inherits Fixture { init => { State.page = Screen.library; } }
 export component LyricsPreview inherits Fixture { init => { State.page = Screen.lyrics; } }
 export component SettingsPreview inherits Fixture { init => { State.page = Screen.settings; } }
-export component PlaylistsPreview inherits Fixture { init => { State.page = Screen.playlists; } }
+export component PlaylistsPreview inherits Fixture { init => { State.page = Screen.playlist; State.list-index = 0; State.list-name = "Ночное радио"; } }
+export component EmptyPreview inherits MainWindow {
+    init => {
+        State.greeting = "Доброе утро, Саша";
+        State.mixes = [{ name: "Любимые треки", count: "0 треков" }];
+    }
+}
+export component LocalPreview inherits MainWindow { init => { State.page = Screen.library; State.count = "0 треков"; } }
+export component FavoritesPreview inherits MainWindow { init => { State.page = Screen.favorites; State.count = "0 треков"; } }
+export component SearchPreview inherits MainWindow { init => { State.page = Screen.search; } }
+export component QueuePreview inherits MainWindow { init => { State.page = Screen.queue; } }

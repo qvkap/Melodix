@@ -1,72 +1,144 @@
 import "fonts/Inter-Regular.ttf";
+import "fonts/Inter-Medium.ttf";
 import "fonts/Inter-SemiBold.ttf";
 import "fonts/Inter-Bold.ttf";
+import "fonts/Inter-ExtraBold.ttf";
 import { State, Theme, Screen, Action } from "state.slint";
 export { State, Theme, Screen, Song, Mix, Verse, Action, TrackAction } from "state.slint";
-import { Sidebar, Collection, Playlists, Options, ConfirmDelete } from "library.slint";
+import { Label, Tool, Hit, Artwork, Glyph } from "controls.slint";
+import { Collection, Options, ConfirmDelete, ListDialog } from "library.slint";
+import { Home } from "home.slint";
 import { PlayerBar, FullPlayer } from "player.slint";
 import { Preferences } from "settings.slint";
-import { Label, Tool } from "controls.slint";
+
+component Nav inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <Screen> target;
+    private property <bool> active: State.page == target || (target == Screen.playlists && State.page == Screen.playlist);
+    height: 44.6px; border-radius: 30px;
+    background: active ? (hit.has-hover ? #d0bcff33 : #d0bcff29) : hit.has-hover ? Theme.hover : transparent;
+    animate background { duration: 150ms; }
+    HorizontalLayout {
+        padding-left: 14.4px; spacing: 12px; cross-axis-alignment: center;
+        Glyph { source: root.icon; size: 24px; tint: root.active ? Theme.accent : #fff9; }
+        Label { text: root.title; color: root.active ? #fff : #fffc; font-size: 14.4px; font-weight: root.active ? 700 : 500; }
+    }
+    hit := Hit { accessible-label: root.title; clicked => { State.navigate(root.target); } }
+}
+
+component Sidebar inherits Rectangle {
+    background: #10121af5;
+    Rectangle { width: 1px; x: parent.width - 1px; background: #ffffff0f; }
+    VerticalLayout {
+        padding: 16px; padding-right: 17px; spacing: 4.8px;
+        HorizontalLayout {
+            height: 32px; padding-left: 4px; padding-right: 4px;
+            Label { text: State.tr("МЕНЮ", "MENU"); font-size: 12px; font-weight: 700; color: #fff6; letter-spacing: 1px; }
+            Tool { hint: State.tr("Скрыть меню", "Hide menu"); tint: Theme.quiet; icon: @image-url("material/ChevronLeft.svg"); clicked => { State.sidebar = false; } }
+        }
+        Rectangle { height: 2.4px; }
+        if State.title != "": Rectangle {
+            height: 70px;
+            Rectangle {
+                y: 0; height: 59px; border-radius: 30px; background: hit.has-hover ? #d0bcff2e : #d0bcff1a; border-color: #d0bcff33; border-width: 1px;
+                HorizontalLayout {
+                    padding: 10px; spacing: 10px; cross-axis-alignment: center;
+                    Artwork { side: 38px; art: State.cover; }
+                    VerticalLayout {
+                        Label { text: State.tr("СЕЙЧАС ИГРАЕТ", "NOW PLAYING"); font-size: 11.2px; color: Theme.light; font-weight: 700; letter-spacing: 0.5px; }
+                        Label { text: State.title; font-size: 13px; font-weight: 600; }
+                    }
+                }
+                hit := Hit { clicked => { State.act(Action.expand); } }
+            }
+        }
+        Nav { title: State.tr("Главная", "Home"); icon: @image-url("material/Home.svg"); }
+        Nav { title: State.tr("Поиск", "Search"); target: Screen.search; icon: @image-url("material/Search.svg"); }
+        Nav { title: State.tr("Мои файлы", "Local Files"); target: Screen.library; icon: @image-url("material/FolderSpecial.svg"); }
+        Nav { title: State.tr("Очередь", "Queue"); target: Screen.queue; icon: @image-url("material/QueueMusic.svg"); }
+        Nav { title: State.tr("Избранное", "Favorites"); target: Screen.favorites; icon: @image-url("material/Favorite.svg"); }
+        Nav { title: State.tr("Плейлисты", "Playlists"); target: Screen.playlists; icon: @image-url("material/LibraryMusic.svg"); }
+        Nav { title: State.tr("Настройки", "Settings"); target: Screen.settings; icon: @image-url("material/Settings.svg"); }
+        Rectangle { vertical-stretch: 1; }
+        Rectangle { height: 1px; background: #ffffff0f; }
+        Label { height: 31px; text: "MELODIX v1.2.0"; horizontal-alignment: center; color: #ffffff59; font-weight: 700; letter-spacing: 1px; font-size: 12px; }
+    }
+}
 
 export component MainWindow inherits Window {
-    title: "Melodix";
-    icon: @image-url("../../public/logo.png");
-    preferred-width: 1180px;
-    preferred-height: 760px;
-    min-width: 840px;
-    min-height: 580px;
-    default-font-family: "Inter";
-    default-font-size: 15px;
-    background: Theme.base;
-    forward-focus: keys;
-    Rectangle { background: @linear-gradient(160deg, #1c182c, #101019 60%, #0d0e14); }
-    if State.adaptive && State.backdrop.width > 0: Image {
-        width: 100%; height: 100%; source: State.backdrop; image-fit: cover;
-        opacity: State.page == Screen.lyrics ? 1 : 0.23;
-        animate opacity { duration: 450ms; }
+    title: "Melodix"; icon: @image-url("../../public/icon.png");
+    preferred-width: 1280px; preferred-height: 800px; min-width: 960px; min-height: 640px;
+    no-frame: true; resize-border-width: 5px;
+    default-font-family: "Inter"; default-font-size: 15.2px; default-font-weight: 400;
+    background: Theme.base; forward-focus: keys;
+    private property <length> drawer: State.sidebar && State.page != Screen.lyrics ? 230px : 0px;
+    animate drawer { duration: 220ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
+    if State.adaptive && State.backdrop.width > 0: Rectangle {
+        clip: true;
+        Image {
+            source: State.backdrop; image-fit: cover;
+            width: 120%; height: 120%; opacity: [0.58,0.44,0.68,0.42,0.52,0.49,0][State.material];
+            transform-rotation: State.material == 0 && State.playing ? sin(animation-tick() / 160ms * 1deg) * 6deg : 0deg;
+        }
+        Rectangle { background: @radial-gradient(circle, transparent, #0a0d1499); }
+        if State.material == 5: Rectangle { background: @linear-gradient(145deg,#ffffff14,transparent 47%,#ffffff10); }
     }
     keys := FocusScope {
-        x: 0; y: 0;
-        private property <bool> modal: State.confirm-delete || State.menu >= 0;
-        changed modal => { if self.modal { self.focus(); } }
+        x: 0; y: 42px; height: parent.height - 42px;
+        private property <bool> modal: State.confirm-delete || State.menu >= 0 || State.dialog > 0;
+        changed modal => { if self.modal && State.dialog == 0 { self.focus(); } }
         key-pressed(ev) => {
-            if self.modal {
-                if ev.text == Key.Escape { State.confirm-delete = false; State.menu = -1; }
+            if ev.text == Key.Escape {
+                if self.modal { State.confirm-delete = false; State.menu = -1; State.dialog = 0; }
+                else if State.page == Screen.lyrics { State.act(Action.back); } else { self.focus(); }
                 return accept;
             }
-            if ev.text == Key.Escape { if State.page == Screen.lyrics { State.act(Action.back); } else { self.focus(); } return accept; }
+            if self.modal { return accept; }
             if ev.text == " " { State.act(Action.play); return accept; }
             if ev.text == Key.LeftArrow { State.jump(-1); return accept; }
             if ev.text == Key.RightArrow { State.jump(-2); return accept; }
             return reject;
         }
-        if State.page != Screen.lyrics: VerticalLayout {
-            HorizontalLayout {
-                height: root.height - 98px;
-                Sidebar { width: root.width < 1000px ? 194px : 224px; }
-                Rectangle {
-                    private property <length> margin: root.width < 1000px ? 24px : 40px;
-                    Rectangle {
-                        width: min(parent.width - 2 * parent.margin, 1100px); y: 28px; height: parent.height - 48px;
-                        if State.page == Screen.settings: Preferences { }
-                        if State.page == Screen.playlists: Playlists { }
-                        if State.page != Screen.settings && State.page != Screen.playlists: Collection { }
-                    }
-                }
-            }
-            PlayerBar { }
+        if State.page != Screen.lyrics: Rectangle {
+            // The original persistent drawer reserves its width plus the main content margin.
+            x: min(root.drawer * 2, max(root.drawer, root.width - 710px)); width: parent.width - self.x;
+            y: 0; height: parent.height - 119px; clip: true;
+            if State.page == Screen.home: Home {}
+            if State.page == Screen.settings: Preferences {}
+            if State.page != Screen.home && State.page != Screen.settings: Collection {}
         }
+        if State.page != Screen.lyrics: PlayerBar { x: root.drawer; width: parent.width - self.x; y: parent.height - self.height; }
         if State.page == Screen.lyrics: FullPlayer { }
+        Sidebar { width: 230px; x: root.drawer - self.width; }
+        if State.dialog > 0: ListDialog {}
     }
-    if State.notice != "": Rectangle {
-        width: min(parent.width - 80px, 620px); height: 54px; y: parent.height - 168px;
-        background: #352b44; border-color: Theme.line; border-width: 1px; border-radius: 16px;
-        HorizontalLayout {
-            padding-left: 18px; padding-right: 10px;
-            Label { text: State.notice; }
-            Tool { hint: State.tr("Закрыть", "Dismiss"); icon: @image-url("icons/x.svg"); clicked => { State.act(Action.dismiss); } }
+    Rectangle {
+        y: 0px; height: 42px; background: #0a0d1473;
+        WindowMoveArea {
+            TouchArea { double-clicked => { root.maximized = !root.maximized; } }
+            HorizontalLayout {
+                padding-left: 12px; padding-right: 12px; spacing: 4px; cross-axis-alignment: center;
+                Tool { size: 31px; radius: 16px; surface: #ffffff14; tint: #fff; icon: @image-url("material/Menu.svg"); hint: State.tr("Меню", "Menu"); clicked => { if State.page == Screen.lyrics { State.act(Action.back); State.sidebar = true; } else { State.sidebar = !State.sidebar; } } }
+                Rectangle { width: 4px; }
+                Artwork { side: 22px; art: @image-url("../../public/icon.png"); }
+                Rectangle { width: 0px; }
+                Label { text: "MELODIX"; font-size: 13.12px; letter-spacing: 1.2px; font-weight: 800; }
+                Tool { hint: State.tr("Свернуть окно", "Minimize"); icon: @image-url("material/MinimizeRounded.svg"); clicked => { root.minimized = true; } }
+                Tool { hint: State.tr("Развернуть окно", "Maximize"); icon: @image-url("material/CropSquare.svg"); clicked => { root.maximized = !root.maximized; } }
+                Tool { hint: State.tr("Закрыть", "Close"); hover: #f44336d9; icon: @image-url("material/Close.svg"); clicked => { State.act(Action.quit); } }
+            }
         }
     }
     if State.menu >= 0: Options { }
     if State.confirm-delete: ConfirmDelete { }
+    if State.notice != "": Rectangle {
+        width: 620px; height: 54px; y: parent.height - 190px;
+        background: #352b44; border-color: Theme.line; border-width: 1px; border-radius: 16px;
+        HorizontalLayout {
+            padding-left: 18px; padding-right: 10px;
+            Label { text: State.notice; }
+            Tool { hint: State.tr("Закрыть", "Dismiss"); icon: @image-url("material/Close.svg"); clicked => { State.act(Action.dismiss); } }
+        }
+    }
 }

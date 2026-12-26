@@ -1,112 +1,107 @@
-import { State, Theme, Screen, Action } from "state.slint";
+import { State, Theme, Action } from "state.slint";
 import { Artwork, Glyph, Tool, Label, Hit, Rail, Button } from "controls.slint";
 import { ScrollView } from "std-widgets.slint";
 
 component Like inherits Tool {
     hint: State.tr("В избранное", "Favorite");
-    icon: State.liked ? @image-url("icons/liked.svg") : @image-url("icons/heart.svg");
-    tint: State.liked ? Theme.liked : Theme.muted;
+    icon: State.liked ? @image-url("material/Favorite.svg") : @image-url("material/FavoriteBorder.svg");
+    tint: State.liked ? Theme.liked : Theme.quiet;
     clicked => { State.act(Action.like); }
 }
 
 component Transport inherits HorizontalLayout {
     in property <bool> large;
-    spacing: 4px;
-    alignment: center;
-    if large: Like { }
-    Tool { icon: @image-url("icons/shuffle.svg"); hint: State.tr("Перемешать", "Shuffle"); active: State.shuffle; clicked => { State.act(Action.shuffle); } }
-    Tool { icon: @image-url("icons/skip-back.svg"); hint: State.tr("Предыдущий", "Previous"); tint: Theme.ink; clicked => { State.act(Action.previous); } }
+    spacing: large ? 9.6px : 8px; alignment: center; cross-axis-alignment: center;
+    if large: Like { size: 38px; }
+    Tool { size: root.large ? 38px : 30px; icon: @image-url("material/Shuffle.svg"); hint: State.tr("Перемешать", "Shuffle"); tint: State.shuffle ? Theme.accent : #ffffff73; clicked => { State.act(Action.shuffle); } }
+    Tool { size: root.large ? 44px : 51px; glyph-size: root.large ? 28px : 35px; icon: @image-url("material/SkipPrevious.svg"); hint: State.tr("Предыдущий", "Previous"); tint: white; clicked => { State.act(Action.previous); } }
     Rectangle {
-        width: root.large ? 54px : 42px; height: self.width; border-radius: self.width / 2;
-        background: button.has-hover ? Theme.accent : Theme.ink;
-        transform-scale: button.pressed ? 0.94 : button.has-hover ? 1.05 : 1;
-        animate transform-scale, background { duration: 160ms; easing: ease-out; }
-        Glyph { source: State.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg"); size: root.large ? 24px : 20px; tint: Theme.base; }
+        width: root.large ? 52px : 48px; height: self.width; border-radius: root.large ? 26px : 10px;
+        background: button.has-hover ? #f5f5f5 : white;
+        drop-shadow-color: #ffffff40; drop-shadow-blur: 14px; drop-shadow-offset-y: 4px;
+        transform-scale: button.pressed ? 0.95 : button.has-hover ? 1.08 : 1;
+        animate transform-scale { duration: 150ms; easing: ease-out; }
+        Glyph { source: State.playing ? @image-url("material/Pause.svg") : @image-url("material/PlayArrow.svg"); size: root.large ? 30px : 24px; tint: Theme.base; }
         button := Hit { accessible-label: State.tr("Воспроизведение", "Play or pause"); clicked => { State.act(Action.play); } }
     }
-    Tool { icon: @image-url("icons/skip-forward.svg"); hint: State.tr("Следующий", "Next"); tint: Theme.ink; clicked => { State.act(Action.next); } }
-    Tool { icon: State.repeat-mode == 2 ? @image-url("icons/repeat-1.svg") : @image-url("icons/repeat.svg"); hint: State.tr("Повтор", "Repeat"); active: State.repeat-mode != 0; clicked => { State.act(Action.repeat); } }
-    if large: Tool { icon: @image-url("icons/mic-vocal.svg"); hint: State.tr("Перевод", "Translation"); active: State.translate; clicked => { State.translate = !State.translate; State.settings-changed(); } }
-}
-
-component Volume inherits HorizontalLayout {
-    spacing: 4px; cross-axis-alignment: center;
-    Tool { icon: State.muted || State.volume == 0 ? @image-url("icons/volume-x.svg") : @image-url("icons/volume-2.svg"); hint: State.tr("Звук", "Mute"); clicked => { State.act(Action.mute); } }
-    Rail { value: State.muted ? 0 : State.volume; fill: Theme.ink; moved(v) => { State.set-volume(v); } }
-}
-
-component Timeline inherits HorizontalLayout {
-    spacing: 12px; cross-axis-alignment: center;
-    Label { text: State.elapsed; color: Theme.muted; font-size: 0.8rem; width: 40px; horizontal-alignment: right; }
-    Rail { value: State.progress; fill: Theme.ink; moved(v) => { State.seek(v); } }
-    Label { text: State.duration; color: Theme.muted; font-size: 0.8rem; width: 40px; }
+    Tool { size: root.large ? 44px : 51px; glyph-size: root.large ? 28px : 35px; icon: @image-url("material/SkipNext.svg"); hint: State.tr("Следующий", "Next"); tint: white; clicked => { State.act(Action.next); } }
+    Tool { size: root.large ? 38px : 30px; icon: State.repeat-mode == 2 ? @image-url("material/RepeatOne.svg") : @image-url("material/Repeat.svg"); hint: State.tr("Повтор", "Repeat"); tint: State.repeat-mode != 0 ? Theme.accent : #ffffff73; clicked => { State.act(Action.repeat); } }
+    if large: Rectangle {
+        width: 38px; height: 38px; border-radius: 19px;
+        background: State.show-lyrics ? #d0bcff26 : Theme.hover; border-width: 1px; border-color: #d0bcff55;
+        Label { text: "Т"; font-weight: 800; horizontal-alignment: center; color: State.show-lyrics ? Theme.accent : white; }
+        Hit { accessible-label: State.tr("Текст", "Lyrics"); clicked => { State.show-lyrics = !State.show-lyrics; } }
+    }
+    if large && State.lines.length > 0: Tool { size: 38px; radius: 19px; icon: @image-url("material/Translate.svg"); hint: State.tr("Перевод", "Translate"); active: State.translate; surface: State.translate ? #d0bcff26 : Theme.hover; clicked => { State.translate = !State.translate; State.settings-changed(); } }
 }
 
 export component PlayerBar inherits Rectangle {
-    height: 98px;
-    background: #14141df7;
-    Rectangle { y: 0; height: 1px; background: Theme.line; }
+    height: 119px; background: @linear-gradient(0deg,#0c0e14fa 75%,#0c0e14bf);
+    drop-shadow-color: #0005; drop-shadow-blur: 16px; drop-shadow-offset-y: -2px;
+    Rectangle { y: 0; height: 1px; background: #ffffff0f; }
+    Rail { y: 4px; width: parent.width - 48px; value: State.progress; track: #d0bcff26; thumb: false; moved(v) => { State.seek(v); } }
     HorizontalLayout {
-        x: 0; width: 100%;
-        padding-left: 24px; padding-right: 24px; spacing: 16px;
+        y: 28px; height: 18px; padding-left: 28px; padding-right: 28px;
+        Label { text: State.elapsed; font-size: 11.52px; color: Theme.quiet; }
+        Label { text: State.duration; font-size: 11.52px; color: Theme.quiet; horizontal-alignment: right; }
+    }
+    if State.title != "": Rectangle {
+        x: 24px; y: 52px; height: 54px; width: min(360px, parent.width / 2 - 166px);
+        border-radius: 24px; background: hit.has-hover ? Theme.hover : transparent;
+        hit := Hit { clicked => { State.act(Action.expand); } }
         HorizontalLayout {
-            width: parent.width * 0.26; spacing: 12px; cross-axis-alignment: center;
-            Artwork { side: 54px; art: State.cover; Hit { clicked => { State.act(Action.expand); } } }
+            padding: 4px; spacing: 12px; cross-axis-alignment: center;
+            Artwork { side: 46px; art: State.cover; }
             VerticalLayout {
-                spacing: 4px; alignment: center;
-                Label { text: State.title == "" ? "Melodix" : State.title; font-weight: 600; height: 22px; Hit { clicked => { State.act(Action.expand); } } }
-                Label { text: State.title == "" ? State.tr("Выберите трек", "Select a track") : State.artist; color: Theme.muted; font-size: 0.9rem; height: 18px; }
+                alignment: center;
+                Label { text: State.title; font-weight: 700; font-size: 14.72px; height: 23px; }
+                Label { text: State.artist; font-size: 12px; color: #fff9; height: 20px; }
             }
-            if State.title != "": Like { }
+            Like {}
         }
-        VerticalLayout {
-            alignment: center; spacing: 4px;
-            Transport { height: 44px; }
-            Timeline { height: 24px; }
-        }
-        HorizontalLayout {
-            width: parent.width * 0.26; alignment: end; spacing: 4px;
-            Tool { icon: @image-url("icons/mic-vocal.svg"); hint: State.tr("Текст песни", "Lyrics"); clicked => { State.act(Action.expand); } }
-            Tool { icon: @image-url("icons/list-music.svg"); hint: State.tr("Очередь", "Queue"); active: State.page == Screen.queue; clicked => { State.navigate(Screen.queue); } }
-            Volume { width: min(142px, root.width * 0.12); height: 36px; cross-axis-self-alignment: center; }
-            if root.width > 980px: Tool { icon: @image-url("icons/maximize-2.svg"); hint: State.tr("Развернуть", "Expand"); clicked => { State.act(Action.expand); } }
-        }
+    }
+    Transport { width: 242px; height: 54px; y: 52px; }
+    HorizontalLayout {
+        width: 177px; x: parent.width - self.width - 24px; y: 52px; height: 54px; spacing: 8px; cross-axis-alignment: center;
+        Tool { icon: State.muted || State.volume == 0 ? @image-url("material/VolumeOff.svg") : @image-url("material/VolumeUp.svg"); hint: State.tr("Звук", "Mute"); clicked => { State.act(Action.mute); } }
+        Rectangle { width: 94px; Rail { x: 0; width: 90px; value: State.muted ? 0 : State.volume; moved(v) => { State.set-volume(v); } } }
+        Tool { size: 33px; surface: #ffffff14; tint: #ffffffe6; icon: @image-url("material/KeyboardArrowUp.svg"); hint: State.tr("Текст песни", "Lyrics"); clicked => { State.act(Action.expand); } }
     }
 }
 
 component Lyrics inherits Rectangle {
     private property <length> follow;
+    in property <length> font;
     clip: true;
     scroll := ScrollView {
-        horizontal-scrollbar-policy: always-off;
-        vertical-scrollbar-policy: always-off;
-        content-width: self.visible-width;
-        content-height: lines.preferred-height;
+        horizontal-scrollbar-policy: always-off; vertical-scrollbar-policy: always-off;
+        content-width: self.visible-width; content-height: lines.preferred-height;
         lines := VerticalLayout {
             width: scroll.visible-width; height: self.preferred-height;
-            padding-top: State.synced ? root.height * 0.42 : 16px;
-            padding-bottom: State.synced ? root.height * 0.54 : 16px;
-            spacing: 16px;
+            padding-top: State.synced ? root.height * 0.5 : 48px;
+            padding-bottom: State.synced ? root.height * 0.5 : 48px;
+            spacing: 20px;
             for verse[i] in State.lines: Rectangle {
                 private property <bool> current: i == State.active;
                 private property <int> distance: abs(i - State.active);
                 height: words.preferred-height;
-                opacity: hover.has-hover || self.current || !State.synced ? 1 : max(0.12, 0.68 - self.distance * 0.085);
+                opacity: hover.has-hover || self.current || !State.synced ? 1 : max(0.09, 0.68 - self.distance * 0.125);
                 animate opacity { duration: 300ms; }
-                changed current => { if self.current { root.follow = -self.y + root.height * 0.42; } }
-                changed y => { if self.current { root.follow = -self.y + root.height * 0.42; } }
+                function follow-line() { if self.current { root.follow = -self.y + (root.height - self.height) / 2; } }
+                changed current => { self.follow-line(); }
+                changed y => { self.follow-line(); }
+                changed height => { self.follow-line(); }
                 words := VerticalLayout {
                     spacing: 4px;
                     Text {
-                        text: verse.text; color: Theme.ink; wrap: word-wrap; font-weight: i == State.active ? 700 : 600;
-                        font-size: i == State.active ? min(2rem, root.width * 0.05) : min(1.4rem, root.width * 0.041);
+                        text: verse.text; color: white; wrap: word-wrap; font-weight: State.synced ? 700 : 500;
+                        font-size: State.synced ? root.font : 22.4px; letter-spacing: -0.025 * self.font-size;
                         if State.word-sync && i == State.active && State.sung != "": Text {
-                            x: 0px; y: 0px; width: parent.width;
-                            text: State.sung; color: Theme.accent; wrap: word-wrap;
-                            font-size: parent.font-size; font-weight: 700;
+                            x: 0; y: 0; width: parent.width; text: State.sung; color: Theme.light; wrap: word-wrap;
+                            font-size: parent.font-size; font-weight: 700; letter-spacing: parent.letter-spacing;
                         }
                     }
-                    if verse.translation != "": Text { text: verse.translation; color: Theme.muted; wrap: word-wrap; font-size: 1.12rem; }
+                    if verse.translation != "": Text { text: verse.translation; color: Theme.muted; wrap: word-wrap; font-size: 22px; }
                 }
                 hover := Hit { accessible-label: verse.text; mouse-cursor: State.synced ? pointer : default; clicked => { State.jump(i); } }
             }
@@ -117,49 +112,37 @@ component Lyrics inherits Rectangle {
 }
 
 export component FullPlayer inherits Rectangle {
-    background: #08090fb3;
-    private property <length> side: clamp(self.width * 0.265, 292px, min(410px, self.height - 280px));
+    private property <bool> wide: self.width >= 1200px;
+    private property <length> margin: self.width >= 1536px ? 176px : wide ? 144px : 88px;
+    private property <length> side: min(self.height - 222px, (wide ? 400px : 360px) + (State.show-lyrics ? 0px : 80px));
+    private property <length> split: margin + side + (wide ? 82px : 66px);
     HorizontalLayout {
-        x: 0px; width: 100%;
-        padding-left: root.width * 0.08; padding-right: root.width * 0.06; spacing: root.width * 0.06;
-        VerticalLayout {
-            width: root.side; alignment: center; spacing: 8px;
-            Rectangle {
-                height: root.side; border-radius: 22px; background: Theme.panel;
-                drop-shadow-blur: 42px; drop-shadow-offset-y: 16px; drop-shadow-color: #0008;
-                Artwork { art: State.cover; side: root.side; }
-            }
-            Rectangle { height: root.height < 630px ? 0px : 12px; }
-            Label { text: State.title == "" ? "Melodix" : State.title; font-size: 1.55rem; font-weight: 700; horizontal-alignment: center; height: 34px; }
-            Label { text: State.artist; color: Theme.muted; font-size: 1.05rem; horizontal-alignment: center; height: 22px; }
-            Timeline { height: root.height < 630px ? 24px : 32px; }
-            Transport { large: true; height: 56px; spacing: root.side < 320px ? 3px : 8px; }
-        }
+        y: 16px; x: 32px; width: 44px; height: 44px;
+        Tool { icon: @image-url("material/KeyboardArrowDown.svg"); hint: State.tr("Свернуть", "Collapse"); surface: #ffffff14; tint: #fffd; size: 44px; radius: 22px; glyph-size: 28px; clicked => { State.act(Action.back); } }
+    }
+    Rectangle {
+        x: State.show-lyrics ? root.margin + 10px : (root.width - self.width) / 2;
+        width: root.side; height: root.side + 188px;
+        animate x { duration: 350ms; easing: ease-in-out; }
         Rectangle {
-            if State.lines.length > 0: Lyrics { y: 64px; height: parent.height - 128px; }
-            if State.lines.length == 0: VerticalLayout {
-                alignment: center; spacing: 18px;
-                Label { text: State.loading-lyrics ? State.tr("Ищем текст…", "Looking for lyrics…") : State.title == "" ? State.tr("Выберите трек", "Select a track") : State.tr("Текст не найден", "No lyrics found"); font-weight: 700; font-size: 2rem; }
-                if !State.loading-lyrics && State.title != "": Text { text: State.tr("Положите файл .lrc рядом с треком или найдите текст в LRCLIB.", "Add a matching .lrc file or look up lyrics on LRCLIB."); wrap: word-wrap; color: Theme.muted; font-size: 1.1rem; }
-                HorizontalLayout {
-                    alignment: start;
-                    if State.title != "" && !State.loading-lyrics: Button { label: State.online ? State.tr("Повторить", "Retry") : State.tr("Включить LRCLIB", "Enable LRCLIB"); icon: @image-url("icons/mic-vocal.svg"); clicked => { if !State.online { State.online = true; State.settings-changed(); } else { State.act(Action.reload-lyrics); } } }
-                    if State.title == "": Button { label: State.tr("К медиатеке", "Open library"); clicked => { State.navigate(Screen.library); } }
-                }
-            }
+            y: 0; height: root.side; border-radius: 22px; background: Theme.panel;
+            drop-shadow-blur: 48px; drop-shadow-offset-y: 20px; drop-shadow-color: #0009;
+            Artwork { art: State.cover; side: root.side; }
+            if State.cover.width == 0: Rectangle { background: #171a23; border-radius: 22px; Glyph { source: @image-url("material/MusicNote.svg"); size: 90px; tint: #fff3; } }
         }
+        Label { y: root.side + 24px; text: State.title; font-size: 26.4px; font-weight: 700; letter-spacing: -0.53px; horizontal-alignment: center; height: 34px; }
+        Label { y: root.side + 62px; text: State.artist; color: Theme.muted; font-weight: 500; font-size: 16.8px; horizontal-alignment: center; height: 24px; }
+        Rail { y: root.side + 104px; width: parent.width - 10px; value: State.progress; track: #fff3; thumb: false; fill: white; moved(v) => { State.seek(v); } }
+        Transport { large: true; y: root.side + 136px; height: 52px; spacing: root.side < 392px ? 4px : 9.6px; }
     }
-    HorizontalLayout {
-        y: 18px; height: 40px; padding-left: 24px; padding-right: 24px; spacing: 12px;
-        Tool { icon: @image-url("icons/chevron-down.svg"); hint: State.tr("Свернуть", "Collapse"); surface: Theme.line; size: 40px; clicked => { State.act(Action.back); } }
-        Label { text: "MELODIX"; font-weight: 700; font-size: 0.84rem; letter-spacing: 1.6px; }
-        Rectangle { }
-        Volume { width: 144px; }
-        Tool { icon: @image-url("icons/list-music.svg"); hint: State.tr("Очередь", "Queue"); clicked => { State.navigate(Screen.queue); } }
-    }
-    if State.synced: HorizontalLayout {
-        y: parent.height - 60px; height: 40px; padding-right: 32px; alignment: end; spacing: 12px; cross-axis-alignment: center;
-        Label { text: State.tr("Сдвиг", "Offset") + "  \{State.offset.to-fixed(2)} s"; color: Theme.muted; width: 120px; }
-        Rail { width: 144px; value: (State.offset + 5) / 10; moved(v) => { State.offset = round(v * 200) / 20 - 5; State.settings-changed(); } }
+    if State.show-lyrics: Rectangle {
+        x: root.split; width: root.width - self.x - root.margin - (root.wide ? 40px : 24px); height: root.height - 64px;
+        if State.lines.length > 0: Lyrics { font: root.wide ? 44.8px : 39.2px; }
+        if State.lines.length == 0: VerticalLayout {
+            alignment: center; spacing: 14px; cross-axis-alignment: center;
+            Glyph { source: @image-url("material/MusicNote.svg"); size: 50px; tint: #ffffff40; }
+            Label { text: State.loading-lyrics ? State.tr("Ищем текст…", "Loading…") : State.tr("Текст песни не найден", "No lyrics found"); font-size: 16px; color: #fff9; font-weight: 600; }
+            if State.title != "" && !State.loading-lyrics: Button { label: State.online ? State.tr("Повторить", "Retry") : State.tr("Включить LRCLIB", "Enable LRCLIB"); clicked => { if !State.online { State.online = true; State.settings-changed(); } else { State.act(Action.reload-lyrics); } } }
+        }
     }
 }

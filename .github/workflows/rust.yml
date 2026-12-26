@@ -4,7 +4,7 @@ on:
   push:
     branches: [rust-rewrite]
   pull_request:
-    paths: ['native/**', 'Cargo.*', 'build.rs', 'public/logo.png', 'verification/**', 'rust/app-cases/**', 'src/utils.ts', '.github/workflows/rust.yml']
+    paths: ['native/**', 'Cargo.*', 'build.rs', 'public/*.png', 'verification/**', 'rust/app-cases/**', 'src/utils.ts', '.github/workflows/rust.yml']
 
 permissions:
   contents: read

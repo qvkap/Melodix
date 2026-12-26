@@ -1,0 +1,80 @@
+import { State, Theme, Screen, Action } from "state.slint";
+import { Label, Hit, Glyph, Field, Tool } from "controls.slint";
+import { TrackRow } from "library.slint";
+import { ScrollView } from "std-widgets.slint";
+
+component Heading inherits HorizontalLayout {
+    in property <string> title;
+    in property <image> icon;
+    in property <color> tint;
+    in property <int> count: -1;
+    in property <string> link;
+    callback open;
+    height: link == "" ? 28px : 37.8px; spacing: 8px; cross-axis-alignment: center;
+    Glyph { source: root.icon; tint: root.tint; }
+    Text { text: root.title; width: self.preferred-width; font-weight: 700; font-size: 16px; color: white; }
+    if count >= 0: Label { text: "(\{root.count})"; horizontal-stretch: 1; color: Theme.quiet; font-size: 12px; }
+    if count < 0: Rectangle { horizontal-stretch: 1; }
+    if link != "": Rectangle {
+        height: 36px; border-radius: 10px; background: hit.has-hover ? Theme.hover : transparent;
+        width: self.preferred-width;
+        HorizontalLayout { padding-left: 18px; padding-right: 18px; Text { text: root.link; color: Theme.light; font-weight: 600; font-size: 13.6px; vertical-alignment: center; } }
+        hit := Hit { accessible-label: root.link; clicked => { root.open(); } }
+    }
+}
+
+export component Home inherits ScrollView {
+    horizontal-scrollbar-policy: always-off; vertical-scrollbar-policy: always-off;
+    content-width: self.visible-width; content-height: body.preferred-height;
+    body := VerticalLayout {
+        width: min(root.visible-width, 960px); x: (root.visible-width - self.width) / 2; height: self.preferred-height;
+        padding: 32px; padding-bottom: 64px;
+        HorizontalLayout {
+            height: 42px; spacing: 9.6px; cross-axis-alignment: center;
+            Glyph { size: 34px; source: [@image-url("material/WbTwilightRounded.svg"),@image-url("material/WbSunnyRounded.svg"),@image-url("material/NightsStayRounded.svg"),@image-url("material/BedtimeRounded.svg")][State.period]; tint: [#ffd54f,#ffb74d,#ce93d8,#b39ddb][State.period]; }
+            Label { text: State.greeting; font-size: 33.6px; font-weight: 800; letter-spacing: -0.67px; }
+        }
+        Rectangle { height: 4px; }
+        HorizontalLayout {
+            padding-left: 44px; height: 20px;
+            Label { color: Theme.muted; font-size: 14px; text: State.tr(["Начните день с хорошей музыки", "Рекомендуем послушать", "Время расслабиться и послушать музыку", "Спокойная музыка для приятного отдыха"][State.period], ["Start the day with good music", "Recommended for you", "Time to relax and listen to music", "Relaxing music for the night"][State.period]); }
+        }
+        Rectangle { height: 28px; }
+        Field { width: 580px; value <=> State.query; icon: @image-url("material/Search.svg"); hint: State.tr("Что хотите послушать сегодня?", "What would you like to hear today?"); accepted => { State.act(Action.search); } }
+        Rectangle { height: 32px; }
+        if State.recent-count > 0: VerticalLayout {
+            Heading { title: State.tr("Недавно играло", "Recently Played"); icon: @image-url("material/History.svg"); tint: Theme.light; }
+            Rectangle { height: 14.4px; }
+            for i in State.recent-count: TrackRow { song: State.songs[i]; index: i; }
+            Rectangle { height: 31.2px; }
+        }
+        Heading { title: State.tr("Избранное", "Favorites"); icon: @image-url("material/Favorite.svg"); tint: Theme.liked; count: State.favorite-count; link: State.favorite-count > 0 ? State.tr("Смотреть все →", "View all →") : ""; open => { State.navigate(Screen.favorites); } }
+        Rectangle { height: 14.4px; }
+        if State.favorite-count == 0: Rectangle {
+            height: root.visible-width < 800px ? 82px : 62px; background: hit.has-hover ? Theme.hover : #ffffff05;
+            border-radius: 30px; border-color: #ffffff1f; border-width: 1px;
+            Text { width: parent.width - 40px; text: State.tr("В избранном пока нет треков. Нажмите сердечко на любом треке, чтобы добавить его в коллекцию!", "No favorite tracks yet. Click the heart on a track to add it to your collection!"); horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; color: #fff9; font-size: 14px; }
+            hit := Hit { clicked => { State.navigate(Screen.search); } }
+        }
+        for i in min(5,State.favorite-count): TrackRow { song: State.songs[self.index]; index: i + State.recent-count; }
+        Rectangle { height: 36px; }
+        Heading { title: State.tr("Плейлисты", "Playlists"); icon: @image-url("material/LibraryMusic.svg"); tint: Theme.accent; count: State.mixes.length; link: State.tr("Управление плейлистами →", "Manage playlists →"); open => { State.navigate(Screen.playlists); } }
+        Rectangle { height: 14.4px; }
+        for list[i] in State.mixes: Rectangle {
+            height: 72px;
+            Rectangle {
+                x: 0; y: 0; height: 63px; width: min(parent.width, content.preferred-width); border-radius: 30px; background: mix-hit.has-hover ? #d0bcff26 : #ffffff0a;
+                mix-hit := Hit { accessible-label: list.name; clicked => { State.open-list(i); } }
+                content := HorizontalLayout {
+                    padding-left: 16px; padding-right: 16px; spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        Label { text: list.name; font-size: 14px; height: 23px; font-weight: 700; }
+                        Label { text: list.count; color: Theme.quiet; font-size: 12px; height: 21px; }
+                    }
+                    if list.playable: Tool { icon: @image-url("material/PlayArrow.svg"); size: 28px; surface: Theme.accent; hover: Theme.light; tint: Theme.dark; clicked => { State.play-list(i); } }
+                }
+            }
+        }
+    }
+}

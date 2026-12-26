@@ -48,6 +48,12 @@ impl App {
             ui.set_english(s.english);
             ui.set_online(s.online_lyrics);
             ui.set_adaptive(s.adaptive);
+            ui.set_material(if s.adaptive {
+                s.material.clamp(0, 5)
+            } else {
+                6
+            });
+            ui.set_blur(s.blur);
             ui.set_word_sync(s.word_sync);
             ui.set_translate(s.translate);
             ui.set_scrobble(s.scrobble);
@@ -61,6 +67,20 @@ impl App {
         }
         let a = app.clone();
         ui.on_navigate(move |page| a.borrow_mut().navigate(page));
+        let a = app.clone();
+        ui.on_select_group(move |group| {
+            let mut app = a.borrow_mut();
+            app.group = group;
+            app.refresh = true;
+        });
+        let a = app.clone();
+        ui.on_play_list(move |i| {
+            let mut app = a.borrow_mut();
+            if let Some(list) = app.lib.playlists.get(i as usize) {
+                let ids = list.tracks.clone();
+                app.play(ids, 0);
+            }
+        });
         let a = app.clone();
         let w = window.as_weak();
         ui.on_act(move |action| {
@@ -154,12 +174,19 @@ impl App {
         s.translate = ui.get_translate();
         s.word_sync = ui.get_word_sync();
         s.adaptive = ui.get_adaptive();
+        s.material = ui.get_material();
+        let blur_changed = s.blur != ui.get_blur();
+        s.blur = ui.get_blur();
         s.scrobble = ui.get_scrobble();
         s.offset = ui.get_offset().into();
         s.crossfade = ui.get_fade().into();
         s.proxy = ui.get_proxy().to_string();
         let c = window.global::<Theme>().get_accent();
         s.accent = [c.red(), c.green(), c.blue()];
+        if blur_changed {
+            self.update_backdrop();
+            ui.set_backdrop(self.backdrop.clone());
+        }
         self.dirty();
         if reload {
             self.load_details();
@@ -212,10 +239,16 @@ impl App {
                 let name = ui.get_new_name().trim().to_string();
                 if !name.is_empty() {
                     self.add_playlist(name, vec![]);
+                    ui.set_dialog(0);
                     ui.set_new_name(SharedString::new());
                 }
             }
             Action::ImportList => {
+                if self.importing || ui.get_url().trim().is_empty() {
+                    return;
+                }
+                self.import_favorites = self.page == Page::Favorites;
+                ui.set_dialog(0);
                 self.playlist_url = ui.get_url().to_string();
                 self.import();
             }
@@ -228,6 +261,7 @@ impl App {
             }
             Action::ReloadLyrics => self.load_details(),
             Action::Dismiss => self.status.clear(),
+            Action::Quit => self.control(Command::Quit),
         }
     }
 
@@ -241,6 +275,13 @@ impl App {
                     && (self.page != Page::Queue || self.player.index() == Some(i))
                 {
                     self.control(Command::Toggle);
+                } else if self.page == Page::Home {
+                    let n = self.lib.recent.len().min(5);
+                    if i < n {
+                        self.play(self.lib.recent.clone(), i);
+                    } else {
+                        self.play(self.lib.favorites.clone(), i - n);
+                    }
                 } else {
                     self.play(self.visible.clone(), i);
                 }
@@ -274,13 +315,21 @@ impl App {
     }
 
     pub(super) fn rebuild(&mut self) {
+        let home: Vec<_> = self
+            .lib
+            .recent
+            .iter()
+            .take(5)
+            .chain(self.lib.favorites.iter().take(5))
+            .cloned()
+            .collect();
         let source = match self.page {
             Page::Library => &self.lib.local,
             Page::Queue => &self.lib.queue,
             Page::Favorites => &self.lib.favorites,
             Page::Search => &self.results,
             Page::Playlist => &self.lib.playlists[self.list_index].tracks,
-            Page::Home => &self.lib.recent,
+            Page::Home => &home,
             _ => &Vec::new(),
         };
         let q = self.filter.trim().to_lowercase();
@@ -290,6 +339,14 @@ impl App {
             .cloned()
             .collect();
         let liked: HashSet<_> = self.lib.favorites.iter().collect();
+        if self.page == Page::Favorites && self.group != 0 {
+            let key = |id: &String| {
+                let t = &self.lib.tracks[id];
+                if self.group == 1 { &t.album } else { &t.artist }
+            };
+            self.visible.retain(|id| !key(id).is_empty());
+            self.visible.sort_by(|a, b| key(a).cmp(key(b)));
+        }
         let rows = self
             .visible
             .iter()
@@ -309,7 +366,7 @@ impl App {
                     selected: if self.page == Page::Queue {
                         self.player.index() == Some(i)
                     } else {
-                        self.current.as_ref() == Some(id)
+                        self.page != Page::Home && self.current.as_ref() == Some(id)
                     },
                     cover: self.thumbnails.get(id).cloned().unwrap_or_default(),
                 }
@@ -375,6 +432,37 @@ impl App {
             ui.set_page(self.page);
             ui.set_filter(self.filter.as_str().into());
             ui.set_greeting(greeting(en));
+            ui.set_period(match chrono::Local::now().hour() {
+                5..12 => 0,
+                12..17 => 1,
+                17..22 => 2,
+                _ => 3,
+            });
+            ui.set_recent_count(self.lib.recent.len().min(5) as i32);
+            ui.set_favorite_count(self.lib.favorites.len() as i32);
+            ui.set_group(self.group);
+            ui.set_queue_index(self.player.index().map_or(-1, |i| i as i32));
+            if matches!(self.page, Page::Favorites) {
+                let tracks = self
+                    .lib
+                    .favorites
+                    .iter()
+                    .filter_map(|id| self.lib.tracks.get(id));
+                let albums = tracks
+                    .clone()
+                    .map(|t| &t.album)
+                    .filter(|s| !s.is_empty())
+                    .collect::<HashSet<_>>();
+                let artists = tracks
+                    .map(|t| &t.artist)
+                    .filter(|s| !s.is_empty())
+                    .collect::<HashSet<_>>();
+                ui.set_totals(ModelRc::new(VecModel::from(vec![
+                    self.lib.favorites.len() as i32,
+                    albums.len() as i32,
+                    artists.len() as i32,
+                ])));
+            }
             if ui.get_list_index() != self.list_index as i32 || self.page != Page::Playlist {
                 ui.set_confirm_delete(false);
             }
@@ -387,6 +475,7 @@ impl App {
                     .map(|p| Mix {
                         name: p.name.as_str().into(),
                         count: count(p.tracks.len(), en),
+                        playable: !p.tracks.is_empty(),
                     })
                     .collect::<Vec<_>>(),
             )));
